@@ -12,12 +12,13 @@ La especificación funcional completa (licitación, reglas de negocio RN-01 a
 RN-23, procesos, casos de uso CU-01 a CU-16, cronograma e investigación) vive en
 [`docs/Gooma.md`](docs/Gooma.md) y es la fuente de verdad del proyecto.
 
-> **Estado actual: Fase 3 completada.** Infraestructura Docker, autenticación con
-> Sanctum sobre MongoDB, roles (administrador, gestor, cliente), proyectos con
-> `manager_id`, catálogo de roles/tarifas/tecnologías y API REST de clientes,
-> proyectos, equipo, tarifas vigentes por fecha, tecnologías y horas. El seeder
-> cuadra exacto con el presupuesto de la sección 1.7. Los movimientos financieros
-> y reportes llegan en las fases 4 y 5 (ver [Roadmap](#roadmap)).
+> **Estado actual: Fase 4 completada.** Infraestructura Docker, autenticación con
+> Sanctum sobre MongoDB, roles (administrador, gestor, cliente), clientes,
+> proyectos, equipo, tarifas vigentes, tecnologías y horas, más el módulo
+> financiero: anticipos, facturas emitida/cancelada, gastos, extras configurables
+> y divisas MXN/USD/EUR con tipo de cambio congelado por movimiento. El seeder
+> cuadra exacto con el presupuesto de la sección 1.7. La bitácora y los reportes
+> llegan en la fase 5 (ver [Roadmap](#roadmap)).
 
 ---
 
@@ -182,6 +183,33 @@ las de escritura están restringidas por rol.
 Las horas se envían en `hours` (decimales, mínimo `0.25`) y se guardan en
 minutos enteros junto al `rate_cents` vigente en `work_date`.
 
+### Endpoints de la fase 4
+
+Las lecturas respetan RN-20/RN-21 (el cliente ve solo importes agregados); las
+escrituras requieren admin o gestor del proyecto. Todos los montos viajan como
+cadena decimal, se guardan en centavos y las divisas soportadas son `MXN`,
+`USD` y `EUR`.
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| `GET` | `/fx/current?currency=USD&date=YYYY-MM-DD` | Autenticado |
+| `GET` | `/fx/convert?from=USD&to=EUR&amount=100.00&date=YYYY-MM-DD` | Autenticado |
+| `GET` | `/projects/{id}/summary?currency=USD` | Según RN-20/RN-21 |
+| `GET/PUT` | `/projects/{id}/extras` | Lectura: todos · Escritura: admin/gestor |
+| `GET/POST` | `/projects/{id}/advances` | Lectura: todos · Escritura: admin/gestor |
+| `GET` | `/projects/{id}/advances/{advanceId}` | Según RN-20/RN-21 |
+| `GET/POST` | `/projects/{id}/invoices` | Lectura: todos · Escritura: admin/gestor |
+| `GET` | `/projects/{id}/invoices/{invoiceId}` | Según RN-20/RN-21 |
+| `POST` | `/projects/{id}/invoices/{invoiceId}/cancel` | Admin/gestor del proyecto |
+| `GET/POST` | `/projects/{id}/expenses` | Lectura: todos · Escritura: admin/gestor |
+| `GET` | `/projects/{id}/expenses/{expenseId}` | Según RN-20/RN-21 |
+
+`GET /projects/{id}` también incluye el resumen financiero en `data.financial`.
+La fecha es opcional en `/fx/*` (por defecto, hoy); si el proveedor falla se
+usan los respaldos `FX_FALLBACK_*` y la respuesta indica `source: "fallback"`.
+Cada movimiento guarda `fx.rates`, `fx.date` y `fx.source`; `display` muestra su
+importe en la divisa solicitada con ese snapshot, nunca con la tasa actual.
+
 ```bash
 # Iniciar sesión
 curl -s -X POST http://localhost:8000/api/v1/auth/login \
@@ -216,6 +244,37 @@ curl -s -X POST $API/projects/GOOMAPS_ID/hours \
   -d '{"team_member_id":"MEMBER_ID","work_date":"2026-12-01","hours":2.5}'
 ```
 
+Ejemplo rápido de la fase 4:
+
+```bash
+TOKEN='<token>'
+API=http://localhost:8000/api/v1
+
+# Tasa vigente y conversión (tasa MXN por unidad)
+curl -s "$API/fx/current?currency=USD" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+curl -s "$API/fx/convert?from=USD&to=EUR&amount=100.00" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+
+# Anticipo de 1,000 USD; se aplica al saldo en la divisa base del proyecto
+curl -s -X POST $API/projects/GOOMAPS_ID/advances \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"concept":"Anticipo inicial","reference":"DEP-001","amount":"1000.00","currency":"USD","movement_date":"2026-11-25"}'
+
+# Factura, cancelación y saldo facturable
+curl -s -X POST $API/projects/GOOMAPS_ID/invoices \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"concept":"Factura de avance","amount":"100000.00","currency":"MXN","movement_date":"2026-11-26"}'
+curl -s -X POST $API/projects/GOOMAPS_ID/invoices/INVOICE_ID/cancel \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"reason":"Se facturó un concepto duplicado"}'
+curl -s "$API/projects/GOOMAPS_ID/summary?currency=USD" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+
+# Gasto y recálculo de extras
+curl -s -X POST $API/projects/GOOMAPS_ID/expenses \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"concept":"Licencia de monitoreo","category":"licencias","amount":"500.00","currency":"USD","movement_date":"2026-11-25"}'
+curl -s $API/projects/GOOMAPS_ID/extras -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+```
+
 Las respuestas de recursos usan el envoltorio `data` de Laravel; el login
 devuelve directamente `{ token, token_type, user }`. Los errores de validación
 llegan con HTTP 422, la falta de sesión con 401 y los permisos insuficientes
@@ -237,15 +296,19 @@ Colecciones de MongoDB (los índices se crean con `migrate`):
 | `time_entries` | Horas en minutos, tarifa y monto congelados del día del trabajo (RN-04). |
 | `technologies` | Catálogo de tecnologías (RN-05). |
 | `project_technologies` | Asociación proyecto ↔ tecnología con versión y nota. |
+| `advances` | Anticipos aplicados al saldo con importe, divisa y snapshot de FX. |
+| `invoices` | Folio consecutivo, estado `emitida`/`cancelada` y snapshot de FX. |
+| `expenses` | Gastos con categoría, `iva_creditable=false`, `affects_margin=false` y snapshot de FX. |
 
 RN-01 se cumple con `projects.manager_id`; `Project::scopeVisibleBy()` y las
 políticas aplican RN-20 (administrador ve todo, gestor ve sus proyectos, cliente
 ve los suyos). Los clientes, en cambio, se gestionan por CU-04: admin y gestor
 ven todos para poder crear proyectos; el usuario cliente solo ve su registro.
 Los montos se guardan en centavos enteros (`*_cents`) y las horas en minutos
-enteros para que los totales cuadren sin error de coma flotante.
-`effective_to` es **exclusivo**: al dar de alta una tarifa nueva se cierra la
-anterior en esa misma fecha, sin hueco ni traslape (RN-04).
+enteros para que los totales cuadren sin error de coma flotante; las conversiones
+y el redondeo usan BCMath. `effective_to` es **exclusivo**: al dar de alta una
+tarifa nueva se cierra la anterior en esa misma fecha, sin hueco ni traslape
+(RN-04).
 
 ### Presupuesto demo (sección 1.7)
 
@@ -260,20 +323,23 @@ anterior en esa misma fecha, sin hueco ni traslape (RN-04).
 | **Total** | | **342,316.00** |
 | Sin riesgo opcional | Escenario alterno de 6.3.4 | 329,150.00 |
 
-Decisiones que también quedan registradas para las siguientes fases:
+Decisiones registradas e implementadas en la fase 4:
 
 - El margen del 15% es una **línea de extras** sobre el costo base (RN-15), no
-  un margen calculado sobre ventas.
-- Saldo facturable = `total − anticipos aplicados − facturas no canceladas`
-  (se aplicará en la fase 4).
-- Las horas se registran con una tarifa en la divisa base del proyecto; la
-  conversión MXN/USD/EUR se agregará en la fase 4. Por eso no se mezclan
-  importes de divisas distintas en `actual_cost_cents`.
+  un margen calculado sobre ventas. Los extras necesarios no pueden
+  desactivarse ni eliminarse; los opcionales sí.
+- Saldo facturable = `total − anticipos aplicados − facturas no canceladas` y
+  una factura no puede excederlo (RN-07/RN-08).
+- Las horas se registran con una tarifa en la divisa base del proyecto; no se
+  mezclan importes de divisas distintas en `actual_cost_cents`. Las divisas
+  soportadas son MXN/USD/EUR (RN-10).
 - El Mapa del Dinero usa la **tasa vigente**; cada movimiento guarda su propio
-  **snapshot del tipo de cambio** para reportes (fases 4 y 6).
+  **snapshot completo del tipo de cambio** para reportes (RN-11/RN-12). Ese
+  snapshot es inmutable: ni el importe ni la divisa de un movimiento pueden
+  reescribirse después.
 - Las facturas solo tienen dos estados: `emitida` o `cancelada`. Una factura
   emitida no se edita; se cancela con motivo y se genera otra (RN-09).
-- Los gastos no generan IVA acreditable y no afectan el margen (fase 4).
+- Los gastos no generan IVA acreditable y no afectan el margen.
 - RN-21 ya se aplica en la API: el cliente recibe solo montos agregados del
   proyecto; `budget_lines`, extras y horas individuales se ocultan salvo que el
   gestor active `show_rates_to_client`. El portal de la fase 6 consumirá este
@@ -292,7 +358,7 @@ sobrescribirlas.
 | `FRONTEND_PORT` | `5173` | Puerto público del frontend |
 | `MONGO_PORT` | `27019` | Puerto público de MongoDB |
 | `MONGO_DATABASE` | `goomaps` | Base de datos usada por Laravel |
-| `FX_API_URL` | `https://api.frankfurter.app` | Proveedor de tipos de cambio (fase 4) |
+| `FX_API_URL` | `https://api.frankfurter.app` | Proveedor de tipos de cambio |
 | `FX_CACHE_TTL` | `43200` | Segundos de caché del tipo de cambio |
 | `FX_FALLBACK_USD` | `17.50` | MXN por USD si la API falla |
 | `FX_FALLBACK_EUR` | `19.00` | MXN por EUR si la API falla |
@@ -341,15 +407,18 @@ cambiar contraseñas existentes.
 docker compose exec backend php artisan test
 ```
 
-La fase 3 deja 48 pruebas: login, credenciales inválidas, usuarios
-desactivados, `/me`, revocación de tokens, RBAC por rol (admin/gestor/cliente),
-validación de usuarios, hash de contraseñas, seeder idempotente, presupuesto
-exacto de la sección 1.7, diagnóstico de infraestructura, CRUD de clientes y
-proyectos, alcance RN-20/RN-21, equipo, tecnologías, tarifas vigentes por fecha
-(RN-04) y registro/edición/borrado de horas con snapshot y recálculo del costo
-real (RN-03). Las pruebas usan la base `goomaps_test`, vacían sus colecciones
-conservando los índices y jamás tocan `goomaps`; la suite de finanzas y reportes
-se amplía en las fases 4 a 7.
+La fase 4 deja **63 pruebas (397 aserciones)**: login, credenciales inválidas,
+usuarios desactivados, `/me`, revocación de tokens, RBAC por rol
+(admin/gestor/cliente), validación de usuarios, hash de contraseñas, seeder
+idempotente, presupuesto exacto de la sección 1.7, diagnóstico de
+infraestructura, CRUD de clientes y proyectos, alcance RN-20/RN-21, equipo,
+tecnologías, tarifas vigentes por fecha (RN-04), horas con snapshot y recálculo
+del costo real (RN-03), dinero y conversión con BCMath, anticipos, saldo
+facturable, límites y cancelación de facturas (RN-06 a RN-09), gastos sin IVA ni
+margen, extras opcionales/necesarios (RN-13 a RN-15), tasas con API simulada,
+caché y respaldo, e inmutabilidad del snapshot de FX (RN-11/RN-12). Las pruebas
+usan la base `goomaps_test`, vacían sus colecciones conservando los índices y
+jamás tocan `goomaps`; la suite de reportes se amplía en las fases 5 a 7.
 
 ## Estructura del proyecto
 
@@ -366,15 +435,17 @@ goomaps/
 ├── backend/                    # Laravel 13 (API-only)
 │   ├── app/
 │   │   ├── Domain/Costs/       # BudgetCalculator (RN-15) y HourCost (RN-03)
+│   │   ├── Domain/Finance/     # ProjectFinanceService (RN-06 a RN-15)
+│   │   ├── Domain/Money/       # Money, Currency, ExchangeRateSnapshot
 │   │   ├── Http/
-│   │   │   ├── Controllers/Api/V1/  # health, auth, usuarios y recursos fase 3
+│   │   │   ├── Controllers/Api/V1/  # health, auth y recursos fases 3 y 4
 │   │   │   ├── Middleware/     # role y active
 │   │   │   ├── Requests/       # validación por módulo
 │   │   │   └── Resources/      # representación JSON, sensible al rol (RN-21)
-│   │   ├── Models/             # User, Client, Project, Role, RoleRate, equipo, horas, tecnologías (MongoDB)
+│   │   ├── Models/             # User, Client, Project, Role, RoleRate, equipo, horas, tecnologías, movimientos financieros (MongoDB)
 │   │   ├── Policies/           # ClientPolicy y ProjectPolicy (RN-20)
-│   │   └── Services/           # RoleRateService y TimeEntryService
-│   ├── config/                 # database.php incluye la conexión mongodb
+│   │   └── Services/           # RoleRateService, TimeEntryService y ExchangeRateService
+│   ├── config/                 # database.php y finance.php (FX y respaldos)
 │   ├── database/
 │   │   ├── migrations/         # colecciones e índices de MongoDB
 │   │   ├── factories/          # datos falsos para pruebas
@@ -396,7 +467,8 @@ goomaps/
   de la sección 1.7.
 - [x] **Fase 3.** Endpoints de clientes, proyectos, equipo, tarifas vigentes por
   fecha, tecnologías y horas con tarifa congelada (RN-03/RN-04).
-- [ ] **Fase 4.** Anticipos, facturas, gastos, costos extra y divisas.
+- [x] **Fase 4.** Anticipos, facturas, gastos, costos extra y divisas con FX
+  inmutable por movimiento (RN-06 a RN-15).
 - [ ] **Fase 5.** Bitácora de auditoría y reportes PDF/Excel.
 - [ ] **Fase 6.** Mapa del Dinero y portal del cliente.
 - [ ] **Fase 7.** Pruebas, seeders y documentación final.

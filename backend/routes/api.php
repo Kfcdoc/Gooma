@@ -1,12 +1,18 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdvanceController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutAllController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\ClientController;
+use App\Http\Controllers\Api\V1\ExchangeRateController;
+use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\ProjectController;
+use App\Http\Controllers\Api\V1\ProjectExtrasController;
+use App\Http\Controllers\Api\V1\ProjectFinanceController;
 use App\Http\Controllers\Api\V1\ProjectTechnologyController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\RoleRateController;
@@ -20,9 +26,9 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | API de GooMaps (v1)
 |--------------------------------------------------------------------------
-| Autenticación por token Bearer de Sanctum. La fase 3 agrega clientes,
-| proyectos, equipo, tarifas vigentes, tecnologías y horas. Los movimientos
-| financieros y reportes llegan en las fases 4 y 5.
+| Autenticación por token Bearer de Sanctum. Las fases 3 y 4 cubren clientes,
+| proyectos, equipo, horas, anticipos, facturas, gastos, extras y divisas.
+| La bitácora y los reportes llegan en la fase 5.
 */
 
 Route::prefix('v1')->group(function (): void {
@@ -47,11 +53,25 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/technologies', [TechnologyController::class, 'index']);
         Route::get('/technologies/{technology}', [TechnologyController::class, 'show']);
 
+        // CU-11: tasas vigentes y conversiones (RN-10/RN-12).
+        Route::get('/fx/current', [ExchangeRateController::class, 'current']);
+        Route::get('/fx/convert', [ExchangeRateController::class, 'convert']);
+
         // Clientes y proyectos: lectura con alcance por rol (RN-20/RN-21).
         Route::get('/clients', [ClientController::class, 'index']);
         Route::get('/clients/{client}', [ClientController::class, 'show']);
         Route::get('/projects', [ProjectController::class, 'index']);
         Route::get('/projects/{project}', [ProjectController::class, 'show']);
+
+        // Fase 4: lectura de finanzas y extras con alcance RN-20/RN-21.
+        Route::get('/projects/{project}/summary', [ProjectFinanceController::class, 'summary']);
+        Route::get('/projects/{project}/extras', [ProjectExtrasController::class, 'index']);
+        Route::get('/projects/{project}/advances', [AdvanceController::class, 'index']);
+        Route::get('/projects/{project}/advances/{advance}', [AdvanceController::class, 'show']);
+        Route::get('/projects/{project}/invoices', [InvoiceController::class, 'index']);
+        Route::get('/projects/{project}/invoices/{invoice}', [InvoiceController::class, 'show']);
+        Route::get('/projects/{project}/expenses', [ExpenseController::class, 'index']);
+        Route::get('/projects/{project}/expenses/{expense}', [ExpenseController::class, 'show']);
 
         // CU-04 a CU-07: operaciones de gestor/administrador.
         Route::middleware('role:admin,gestor')->group(function (): void {
@@ -81,6 +101,16 @@ Route::prefix('v1')->group(function (): void {
                 '/projects/{project}/technologies/{technology}',
                 [ProjectTechnologyController::class, 'destroy'],
             );
+
+            // CU-08/CU-10: movimientos financieros y configuración de extras.
+            Route::post('/projects/{project}/advances', [AdvanceController::class, 'store']);
+            Route::post('/projects/{project}/invoices', [InvoiceController::class, 'store']);
+            Route::post(
+                '/projects/{project}/invoices/{invoice}/cancel',
+                [InvoiceController::class, 'cancel'],
+            );
+            Route::post('/projects/{project}/expenses', [ExpenseController::class, 'store']);
+            Route::put('/projects/{project}/extras', [ProjectExtrasController::class, 'update']);
         });
 
         // CU-02/CU-03: administración de usuarios y catálogos.

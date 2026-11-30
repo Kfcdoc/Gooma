@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Finance\ProjectFinanceService;
+use App\Domain\Money\Currency;
 use App\Http\Requests\Projects\StoreProjectRequest;
 use App\Http\Requests\Projects\UpdateProjectRequest;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
+use App\Services\ExchangeRateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -18,6 +21,13 @@ use Illuminate\Validation\ValidationException;
 /** CU-05/CU-16: gestión de proyectos y consulta de solo lectura del cliente. */
 class ProjectController
 {
+    public function __construct(
+        private readonly ProjectFinanceService $finance,
+        private readonly ExchangeRateService $exchangeRates,
+    ) {
+        //
+    }
+
     private const DETAIL_RELATIONS = [
         'client',
         'manager',
@@ -88,7 +98,17 @@ class ProjectController
     {
         Gate::authorize('view', $project);
 
-        return new ProjectResource($project->load(self::DETAIL_RELATIONS));
+        $project->load(self::DETAIL_RELATIONS);
+        $currency = Currency::fromCode((string) ($project->base_currency ?? Currency::base()->value));
+        $currentFx = $this->exchangeRates->snapshotFor(now()->toDateString());
+
+        // El resumen viaja dentro de `data` con el resto del proyecto (RN-21).
+        $project->setAttribute(
+            'finance_summary',
+            $this->finance->summary($project, $currency, $currentFx),
+        );
+
+        return new ProjectResource($project);
     }
 
     public function update(UpdateProjectRequest $request, Project $project): ProjectResource

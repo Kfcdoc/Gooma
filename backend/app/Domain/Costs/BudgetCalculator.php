@@ -130,6 +130,6 @@ final class BudgetCalculator
 
     public static function format(int $cents): string
     {
-        return number_format($cents / 100, 2, '.', '');
+        return bcdiv((string) $cents, '100', 2);
     }
 }

@@ -117,6 +117,21 @@ class Project extends Model
         return $this->hasMany(ProjectTechnology::class);
     }
 
+    public function advances(): HasMany
+    {
+        return $this->hasMany(Advance::class);
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class);
+    }
+
     /** RN-20: administrador ve todo; gestor ve los suyos; cliente ve el suyo. */
     public function isVisibleBy(User $user): bool
     {

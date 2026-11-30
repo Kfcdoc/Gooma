@@ -44,6 +44,10 @@ class ProjectResource extends JsonResource
                 'total_hours' => $totals['hours'],
                 'time_entries' => $totals['entries'],
             ],
+            'financial' => $this->when(
+                $this->resource->getAttribute('finance_summary') !== null,
+                fn () => $this->resource->getAttribute('finance_summary'),
+            ),
             'technologies' => $this->whenLoaded('projectTechnologies', fn () => $this->projectTechnologies
                 ->map(fn ($pivot) => [
                     'id' => $pivot->technology?->id,
