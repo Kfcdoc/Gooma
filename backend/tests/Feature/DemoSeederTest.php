@@ -31,6 +31,8 @@ class DemoSeederTest extends TestCase
         $this->assertSame(User::ROLE_CLIENTE, $cliente->role);
         $this->assertNotNull($cliente->client_id);
         $this->assertTrue(Hash::check('password', $admin->password));
+        $this->assertTrue(Hash::check('password', $gestor->password));
+        $this->assertTrue(Hash::check('password', $cliente->password));
     }
 
     public function test_el_catalogo_y_el_proyecto_demo_cuadran_con_la_seccion_1_7(): void
@@ -64,6 +66,27 @@ class DemoSeederTest extends TestCase
         $this->assertCount(6, $project->budget_lines);
         $baseCostCents = array_sum(array_column($project->budget_lines, 'amount_cents'));
         $this->assertSame(22700000, $baseCostCents);
+
+        $lines = collect($project->budget_lines)->keyBy('role_code');
+        $this->assertSame(600, $lines->sum('hours'));
+        $this->assertSame(80, $lines->get(Role::CODE_GESTOR)['hours']);
+        $this->assertSame(40000, $lines->get(Role::CODE_GESTOR)['rate_cents']);
+        $this->assertSame(3200000, $lines->get(Role::CODE_GESTOR)['amount_cents']);
+        $this->assertSame(200, $lines->get(Role::CODE_BACKEND)['hours']);
+        $this->assertSame(40000, $lines->get(Role::CODE_BACKEND)['rate_cents']);
+        $this->assertSame(8000000, $lines->get(Role::CODE_BACKEND)['amount_cents']);
+        $this->assertSame(160, $lines->get(Role::CODE_FRONTEND)['hours']);
+        $this->assertSame(37500, $lines->get(Role::CODE_FRONTEND)['rate_cents']);
+        $this->assertSame(6000000, $lines->get(Role::CODE_FRONTEND)['amount_cents']);
+        $this->assertSame(60, $lines->get(Role::CODE_DEVOPS)['hours']);
+        $this->assertSame(45000, $lines->get(Role::CODE_DEVOPS)['rate_cents']);
+        $this->assertSame(2700000, $lines->get(Role::CODE_DEVOPS)['amount_cents']);
+        $this->assertSame(60, $lines->get(Role::CODE_QA)['hours']);
+        $this->assertSame(30000, $lines->get(Role::CODE_QA)['rate_cents']);
+        $this->assertSame(1800000, $lines->get(Role::CODE_QA)['amount_cents']);
+        $this->assertSame(40, $lines->get(Role::CODE_DOCUMENTACION)['hours']);
+        $this->assertSame(25000, $lines->get(Role::CODE_DOCUMENTACION)['rate_cents']);
+        $this->assertSame(1000000, $lines->get(Role::CODE_DOCUMENTACION)['amount_cents']);
 
         // RN-15 y decisión del equipo: margen del 15% sobre costo base.
         $budget = $project->budget;

@@ -36,6 +36,36 @@ class BudgetCalculatorTest extends TestCase
         $this->assertSame(4721600, $lines->get('iva')['amount_cents']);
     }
 
+    public function test_el_iva_grava_el_subtotal_y_no_el_costo_base(): void
+    {
+        // Caso aislado: 10% de imprevistos sobre 1,000.00 y 16% de IVA sobre
+        // 1,100.00. Si el IVA se aplicara al costo base daría 160.00, no 176.00.
+        $budget = BudgetCalculator::calculate(100000, [
+            [
+                'code' => 'imprevistos',
+                'name' => 'Imprevistos',
+                'percent' => 10,
+                'type' => BudgetCalculator::EXTRA_NECESARIO,
+                'applies_to' => BudgetCalculator::BASE_COSTO_BASE,
+                'active' => true,
+            ],
+            [
+                'code' => 'iva',
+                'name' => 'IVA',
+                'percent' => 16,
+                'type' => BudgetCalculator::EXTRA_NECESARIO,
+                'applies_to' => BudgetCalculator::BASE_BASE_MAS_EXTRAS,
+                'active' => true,
+            ],
+        ]);
+
+        $this->assertSame(10000, $budget['extras_cents']);
+        $this->assertSame(110000, $budget['subtotal_cents']);
+        $this->assertSame(17600, $budget['tax_cents']);
+        $this->assertSame(127600, $budget['total_cents']);
+        $this->assertSame(127600, $budget['total_without_optional_cents']);
+    }
+
     public function test_el_escenario_sin_riesgo_opcional_tambien_cuadra(): void
     {
         $extras = array_map(

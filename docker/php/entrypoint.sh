@@ -36,7 +36,16 @@ chmod -R ug+rwX storage bootstrap/cache
 echo "→ Aplicando migraciones de MongoDB"
 php artisan migrate --force --no-interaction
 
-# 6. Limpiar cachés de configuración/rutas para reflejar cambios del código.
+# 6. Datos demo: solo si la base está vacía. Así el primer arranque queda
+#    listo sin pasos manuales y los reinicios no pisan cambios del usuario.
+if [ "${GOOMAPS_SEED_DEMO:-true}" = "true" ]; then
+    echo "→ Verificando datos demo"
+    php artisan goomaps:seed-demo --no-interaction
+else
+    echo "→ GOOMAPS_SEED_DEMO=false: se omite el sembrado demo"
+fi
+
+# 7. Limpiar cachés de configuración/rutas para reflejar cambios del código.
 php artisan config:clear >/dev/null 2>&1 || true
 php artisan route:clear >/dev/null 2>&1 || true
 

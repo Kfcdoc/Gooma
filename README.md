@@ -12,19 +12,23 @@ La especificación funcional completa (licitación, reglas de negocio RN-01 a
 RN-23, procesos, casos de uso CU-01 a CU-16, cronograma e investigación) vive en
 [`docs/Gooma.md`](docs/Gooma.md) y es la fuente de verdad del proyecto.
 
-> **Estado actual: Fase 6 completada.** Infraestructura Docker, autenticación con
+> **Estado actual: Fase 7 completada.** Infraestructura Docker, autenticación con
 > Sanctum sobre MongoDB, roles (administrador, gestor, cliente), clientes,
 > proyectos, equipo, tarifas vigentes, tecnologías y horas, más el módulo
 > financiero: anticipos, facturas emitida/cancelada, gastos, extras configurables
 > y divisas MXN/USD/EUR con tipo de cambio congelado por movimiento. La fase 5
 > agregó la **bitácora de auditoría inmutable** y los **reportes PDF/Excel** con
-> divisa y tipo de cambio de cada movimiento (RN-16 a RN-18). La fase 6 suma el
+> divisa y tipo de cambio de cada movimiento (RN-16 a RN-18). La fase 6 sumó el
 > **Mapa del Dinero** en tres columnas con d3-sankey (RN-22/RN-23), el **portal
 > de solo lectura del cliente** (CU-16) y **enlaces públicos revocables** con
-> token hasheado (CU-15). Incluye una SPA completa en React/TypeScript con login,
+> token hasheado (CU-15); incluye una SPA completa en React/TypeScript con login,
 > portafolio, detalle de proyecto, horas, movimientos, extras con total en vivo,
-> reportes y selector de divisa. El seeder cuadra exacto con el presupuesto de la
-> sección 1.7.
+> reportes y selector de divisa. La fase 7 cierra con la revisión de reglas
+> críticas (extras/IVA, RN-07, inmutabilidad de FX, bitácora y permisos),
+> pruebas adicionales, **sembrado automático idempotente**, documentación final y
+> verificación desde cero con `docker compose down -v && docker compose up
+> --build`. El seeder cuadra exacto con el presupuesto de la sección 1.7:
+> **342,316.00 MXN** con riesgo y **329,150.00 MXN** sin él.
 
 ---
 
@@ -70,11 +74,16 @@ RN-23, procesos, casos de uso CU-01 a CU-16, cronograma e investigación) vive e
 
 Obligatorio:
 
-- Docker Engine 24+ y Docker Compose v2+ (`docker compose version`).
+- Docker Engine 24+ y Docker Compose v2+ (`docker compose version`). En Windows
+  y macOS se recomienda Docker Desktop con motor Linux/WSL2.
+- 4 GB de RAM libres recomendados para MongoDB, PHP y Vite.
 - Puertos libres: `8000` (API), `5173` (frontend) y `27019` (MongoDB). Se pueden
   cambiar en el `.env` de la raíz. El puerto 27019 se usa por defecto para no
   chocar con instalaciones locales de MongoDB; dentro de Docker el servicio
   siempre escucha en 27017.
+- Conexión a internet en el primer `up --build` para descargar imágenes, paquetes
+  de Composer y módulos de npm. Después el sistema funciona sin internet: si el
+  proveedor de divisas no responde, se usan las tasas de respaldo configuradas.
 
 Opcional (no es necesario para correr el proyecto): PHP 8.3+, Composer, Node 22+
 y npm para ejecutar herramientas fuera de Docker.
@@ -95,15 +104,32 @@ docker compose up --build
 
 La primera ejecución tarda unos minutos: compila la extensión de MongoDB para
 PHP e instala dependencias de Composer y npm. Las siguientes son mucho más
-rápidas. Las migraciones e índices de MongoDB se aplican solos al arrancar el
-backend.
+rápidas. El entrypoint del backend es idempotente y en cada arranque:
 
-Con los contenedores arriba, carga el catálogo de roles/tarifas, los usuarios,
-el cliente y el proyecto demo:
+1. crea `backend/.env` a partir de `.env.example` y genera `APP_KEY` si falta;
+2. sincroniza las dependencias de Composer;
+3. aplica las migraciones e índices de MongoDB;
+4. ejecuta `php artisan goomaps:seed-demo`, que solo siembra si la base está
+   vacía (catálogo, tres usuarios y proyecto demo);
+5. arranca la API en el puerto 8000.
+
+No hay pasos manuales. Si prefieres levantarlo en segundo plano:
 
 ```bash
+docker compose up --build -d
+docker compose ps
+```
+
+Para forzar el sembrado (por ejemplo, después de modificar el seeder):
+
+```bash
+docker compose exec backend php artisan goomaps:seed-demo --force
+# Equivalente al seeder completo:
 docker compose exec backend php artisan migrate --seed
 ```
+
+Si quieres arrancar con la base limpia y sembrar a mano, define
+`GOOMAPS_SEED_DEMO=false` en el `.env` de la raíz antes de levantar.
 
 Cuando termine:
 
@@ -135,6 +161,27 @@ En el navegador, http://localhost:5173 abre la SPA de GooMaps. Inicia sesión co
 `gestor@goomaps.local` / `password` para recorrer el portafolio, el detalle del
 proyecto demo, el Mapa del Dinero, los reportes y los enlaces de consulta; usa
 `cliente@goomaps.local` para ver el portal de solo lectura sin tarifas internas.
+
+### Arranque limpio desde cero
+
+Este es el recorrido usado para validar la entrega de la fase 7. Borra la base y
+los volúmenes de dependencias, reconstruye las imágenes y comprueba que todo se
+migra y se siembra solo:
+
+```bash
+docker compose down -v
+docker compose up --build -d
+docker compose ps
+curl -s http://localhost:8000/api/v1/health
+docker compose exec backend php artisan tinker --execute='echo "usuarios=".\App\Models\User::count()." proyectos=".\App\Models\Project::count();'
+docker compose exec backend php artisan test --compact
+docker compose exec frontend npm run build
+docker compose exec frontend npm run lint
+```
+
+Resultado esperado: `mongo` y `backend` en estado `healthy`, `frontend` arriba,
+health con `"status":"ok"`, `usuarios=3 proyectos=1`, **90 pruebas** verdes y
+build de TypeScript/Vite sin errores.
 
 ### Comandos útiles
 
@@ -491,6 +538,7 @@ sobrescribirlas.
 | `FRONTEND_PORT` | `5173` | Puerto público del frontend |
 | `MONGO_PORT` | `27019` | Puerto público de MongoDB |
 | `MONGO_DATABASE` | `goomaps` | Base de datos usada por Laravel |
+| `GOOMAPS_SEED_DEMO` | `true` | Siembra catálogo/usuarios/proyecto demo solo si la base está vacía |
 | `FX_API_URL` | `https://api.frankfurter.app` | Proveedor de tipos de cambio |
 | `FX_CACHE_TTL` | `43200` | Segundos de caché del tipo de cambio |
 | `FX_FALLBACK_USD` | `17.50` | MXN por USD si la API falla |
@@ -515,11 +563,20 @@ contenedor; la `APP_KEY` se genera sola si falta. Las variables más relevantes:
 | `CACHE_STORE` | `file` | Caché local |
 | `QUEUE_CONNECTION` | `sync` | Sin worker en desarrollo |
 
-El `.env` real nunca se versiona.
+El `.env` real nunca se versiona. Los archivos `.env.example` de la raíz y del
+backend están comentados y no contienen secretos: la `APP_KEY` se genera en el
+primer arranque y las cuentas demo solo existen en local. Para producción,
+cambia `APP_DEBUG=false`, define una `APP_KEY` propia, sirve todo bajo HTTPS y
+desactiva `GOOMAPS_SEED_DEMO`.
 
 ## Usuarios de prueba
 
-Se crean con `docker compose exec backend php artisan migrate --seed`:
+El primer arranque los crea automáticamente si la base está vacía. Para
+volver a aplicarlos de forma forzada:
+
+```bash
+docker compose exec backend php artisan goomaps:seed-demo --force
+```
 
 | Rol | Correo | Contraseña |
 |---|---|---|
@@ -532,7 +589,8 @@ es el responsable (`manager_id`) del proyecto `GOOMAPS-2026`. El catálogo inclu
 6 tecnologías (Laravel, React, TypeScript, MongoDB, MariaDB y Docker), todas
 asociadas al proyecto demo. El seeder es idempotente: puede ejecutarse varias
 veces sin duplicar cuentas, roles, tarifas, tecnologías ni proyectos, y sin
-cambiar contraseñas existentes.
+cambiar contraseñas existentes. El comando `goomaps:seed-demo` omite el sembrado
+si ya hay usuarios, para no pisar cambios hechos sobre el proyecto demo.
 
 ## Pruebas
 
@@ -540,7 +598,7 @@ cambiar contraseñas existentes.
 docker compose exec backend php artisan test
 ```
 
-La fase 6 deja **85 pruebas (665 aserciones)**: login, credenciales inválidas,
+La fase 7 deja **90 pruebas (744 aserciones)**: login, credenciales inválidas,
 usuarios desactivados, `/me`, revocación de tokens, RBAC por rol
 (admin/gestor/cliente), validación de usuarios, hash de contraseñas, seeder
 idempotente, presupuesto exacto de la sección 1.7, diagnóstico de
@@ -556,9 +614,19 @@ PDF/Excel con divisa y tipo de cambio por movimiento (RN-18). La fase 6 agrega
 pruebas del Mapa del Dinero (tres columnas, importes proporcionales, divisa y
 snapshot de gastos, agregación del cliente y permisos), del portal autenticado y
 del enlace público: token hasheado, acceso sin sesión, revocación, vencimiento,
-ocultamiento de tarifas y separación estricta entre proyectos. Las pruebas usan
-la base `goomaps_test`, vacían sus colecciones conservando los índices y jamás
-tocan `goomaps`.
+ocultamiento de tarifas y separación estricta entre proyectos. La fase 7 suma
+casos límite: facturar exactamente el saldo y rechazar un centavo más (RN-07),
+inmutabilidad del snapshot de FX en anticipo, factura y gasto (RN-11), acceso
+del administrador al Mapa del Dinero y a los enlaces, cliente de solo lectura y
+gestor ajeno bloqueado (RN-20/RN-21), además del sembrado automático que no pisa
+datos existentes. Las pruebas usan la base `goomaps_test`, vacían sus colecciones
+conservando los índices y jamás tocan `goomaps`.
+
+Para correr solo las pruebas de la fase 7:
+
+```bash
+docker compose exec backend php artisan test tests/Feature/Phase7 --compact
+```
 
 Para el frontend:
 
@@ -574,6 +642,7 @@ goomaps/
 ├── docker-compose.yml          # mongo + init + backend + frontend
 ├── .env.example                # variables opcionales de Compose
 ├── docs/Gooma.md               # especificación y reglas de negocio
+├── docs/capturas/              # imágenes del README (las agrega el equipo)
 ├── docker/
 │   ├── mongo/init-replica.sh   # inicializa rs0 (idempotente)
 │   ├── php/Dockerfile          # PHP 8.4 + ext. mongodb + Composer
@@ -581,6 +650,7 @@ goomaps/
 │   └── frontend/Dockerfile     # Node 24 + Vite
 ├── backend/                    # Laravel 13 (API-only)
 │   ├── app/
+│   │   ├── Console/Commands/   # goomaps:seed-demo (siembra solo si está vacía)
 │   │   ├── Domain/Audit/       # AuditLogger y AuditReportService (RN-16 a RN-18)
 │   │   ├── Domain/Costs/       # BudgetCalculator (RN-15) y HourCost (RN-03)
 │   │   ├── Domain/Finance/     # ProjectFinanceService (RN-06 a RN-15)
@@ -589,7 +659,7 @@ goomaps/
 │   │   ├── Domain/Portal/      # ClientPortalService (CU-15/CU-16, RN-21)
 │   │   ├── Exports/            # AuditReportExport (hoja Excel)
 │   │   ├── Http/
-│   │   │   ├── Controllers/Api/V1/  # health, auth y recursos fases 3 a 6
+│   │   │   ├── Controllers/Api/V1/  # health, auth y recursos fases 3 a 7
 │   │   │   ├── Middleware/     # role y active
 │   │   │   ├── Requests/       # validación por módulo
 │   │   │   └── Resources/      # representación JSON, sensible al rol (RN-21)
@@ -603,7 +673,7 @@ goomaps/
 │   │   └── seeders/            # CatalogSeeder + DemoSeeder (presupuesto 1.7 y tecnologías)
 │   ├── resources/views/reports # plantilla PDF de auditoría
 │   ├── routes/api.php          # /api/v1
-│   └── tests/                  # Unit + Feature (base goomaps_test)
+│   └── tests/                  # Unit + Feature, incluye Phase7 (base goomaps_test)
 └── frontend/                   # React + Vite + TypeScript
     └── src/
         ├── auth/               # AuthContext + sesión Sanctum
@@ -630,12 +700,54 @@ goomaps/
   movimiento y reportes PDF/Excel con divisa y FX por movimiento (RN-18).
 - [x] **Fase 6.** Mapa del Dinero en d3-sankey (RN-22/RN-23), portal de solo
   lectura (CU-16), enlaces públicos revocables (CU-15) y SPA completa en React.
-- [ ] **Fase 7.** Pruebas, seeders y documentación final.
+- [x] **Fase 7.** Revisión de reglas críticas y pruebas adicionales, sembrado
+  automático idempotente, documentación final, arranque limpio verificado y
+  revisión de secretos.
 
 ## Capturas
 
-Las capturas del Mapa del Dinero, el portal del cliente y los reportes se
-agregan manualmente al cierre de la fase 6.
+Las imágenes se guardan en [`docs/capturas/`](docs/capturas/) con estos nombres.
+El equipo las agrega manualmente; la carpeta incluye una guía con el detalle.
+
+| Captura | Archivo sugerido |
+|---|---|
+| Mapa del Dinero en MXN (vista gestor) | `docs/capturas/mapa-del-dinero.png` |
+| Mapa del Dinero en USD con tooltip y selector | `docs/capturas/mapa-del-dinero-usd.png` |
+| Portal del cliente sin tarifas por persona | `docs/capturas/portal-cliente.png` |
+| Enlace público revocable abierto sin sesión | `docs/capturas/enlace-publico.png` |
+| Bitácora y reportes PDF/Excel | `docs/capturas/reportes.png` |
+
+Cuando las imágenes existan, se pueden insertar así:
+
+```markdown
+![Mapa del Dinero](docs/capturas/mapa-del-dinero.png)
+![Portal del cliente](docs/capturas/portal-cliente.png)
+```
+
+## Seguridad y secretos
+
+- `.env`, `backend/.env` y las variantes locales están en `.gitignore`; al
+  repositorio solo entran los `.env.example` comentados.
+- La `APP_KEY` se genera en cada entorno y no se versiona. Las contraseñas demo
+  (`password`) son intencionales y exclusivas para desarrollo local.
+- Sanctum guarda los tokens de sesión hasheados y los enlaces públicos guardan
+  únicamente el SHA-256 del token, nunca el valor en claro.
+- La API aplica RBAC, limita el login a 6 intentos por minuto, limita los
+  enlaces públicos a 60 peticiones por minuto y bloquea la edición o el borrado
+  de la bitácora.
+- Para producción: `APP_DEBUG=false`, HTTPS, `GOOMAPS_SEED_DEMO=false`,
+  credenciales propias de MongoDB y una `APP_KEY` distinta.
+
+Revisión rápida antes de publicar:
+
+```bash
+# Solo deben aparecer los .env.example
+git ls-files | grep -E '(^|/)\.env($|\.)'
+
+# Patrones evidentes de claves o tokens (excluye este README)
+git grep -nE 'base64:[A-Za-z0-9+/=]{20,}|ghp_|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}' \
+  -- ':!README.md' || echo 'Sin secretos evidentes en el árbol de trabajo'
+```
 
 ## Solución de problemas
 
@@ -646,6 +758,13 @@ agregan manualmente al cierre de la fase 6.
 deshabilitadas** — revisa `docker compose logs mongo-init`. El backend solo
 arranca cuando `mongo-init` termina correctamente; si borraste los volúmenes,
 `mongo-init` vuelve a inicializar `rs0` solo.
+
+**No aparecen los usuarios ni el proyecto demo** — revisa el arranque con
+`docker compose logs backend`; debe decir «Catálogo, usuarios y proyecto demo
+cargados». Si la base ya tenía datos, el sembrado automático se omite para no
+pisar cambios: ejecuta `docker compose exec backend php artisan
+goomaps:seed-demo --force`. Si definiste `GOOMAPS_SEED_DEMO=false`, vuelve a
+ponerlo en `true`.
 
 **Cambié `composer.json` y no se refleja** — `docker compose up --build`. El
 entrypoint sincroniza `vendor` con `composer.lock` en cada arranque; si algo
