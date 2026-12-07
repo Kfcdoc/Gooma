@@ -138,6 +138,12 @@ class Project extends Model
         return $this->hasMany(AuditLog::class);
     }
 
+    /** Enlaces públicos revocables del portal del cliente (CU-15). */
+    public function shareLinks(): HasMany
+    {
+        return $this->hasMany(ProjectShareLink::class);
+    }
+
     /** RN-20: administrador ve todo; gestor ve los suyos; cliente ve el suyo. */
     public function isVisibleBy(User $user): bool
     {

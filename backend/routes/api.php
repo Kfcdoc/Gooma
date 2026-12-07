@@ -8,16 +8,20 @@ use App\Http\Controllers\Api\V1\Auth\LogoutAllController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\ClientController;
+use App\Http\Controllers\Api\V1\ClientPortalController;
 use App\Http\Controllers\Api\V1\ExchangeRateController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InvoiceController;
+use App\Http\Controllers\Api\V1\MoneyMapController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectExtrasController;
 use App\Http\Controllers\Api\V1\ProjectFinanceController;
+use App\Http\Controllers\Api\V1\ProjectShareLinkController;
 use App\Http\Controllers\Api\V1\ProjectTechnologyController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\RoleRateController;
+use App\Http\Controllers\Api\V1\SharedProjectController;
 use App\Http\Controllers\Api\V1\TeamMemberController;
 use App\Http\Controllers\Api\V1\TechnologyController;
 use App\Http\Controllers\Api\V1\TimeEntryController;
@@ -30,7 +34,8 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Autenticación por token Bearer de Sanctum. Las fases 3 y 4 cubren clientes,
 | proyectos, equipo, horas, anticipos, facturas, gastos, extras y divisas.
-| La fase 5 agrega la bitácora de solo lectura y los reportes de auditoría.
+| La fase 5 agrega la bitácora de solo lectura y los reportes de auditoría; la
+| fase 6 el Mapa del Dinero y el portal público/autenticado del cliente.
 */
 
 Route::prefix('v1')->group(function (): void {
@@ -41,6 +46,11 @@ Route::prefix('v1')->group(function (): void {
     Route::post('/auth/login', LoginController::class)
         ->middleware('throttle:6,1')
         ->name('api.v1.auth.login');
+
+    // CU-15: enlace público de solo lectura; el token se valida por hash.
+    Route::get('/shared/{token}', SharedProjectController::class)
+        ->middleware('throttle:60,1')
+        ->name('api.v1.shared.show');
 
     Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::post('/auth/logout', LogoutController::class)->name('api.v1.auth.logout');
@@ -64,6 +74,10 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/clients/{client}', [ClientController::class, 'show']);
         Route::get('/projects', [ProjectController::class, 'index']);
         Route::get('/projects/{project}', [ProjectController::class, 'show']);
+
+        // Fase 6: Mapa del Dinero y portal autenticado de solo lectura.
+        Route::get('/projects/{project}/money-map', [MoneyMapController::class, 'show']);
+        Route::get('/projects/{project}/portal', [ClientPortalController::class, 'show']);
 
         // Fase 4: lectura de finanzas y extras con alcance RN-20/RN-21.
         Route::get('/projects/{project}/summary', [ProjectFinanceController::class, 'summary']);
@@ -117,6 +131,14 @@ Route::prefix('v1')->group(function (): void {
             // Fase 5: bitácora de solo lectura y reportes PDF/Excel (RN-16 a RN-18).
             Route::get('/projects/{project}/audit', [AuditLogController::class, 'index']);
             Route::get('/projects/{project}/reports/audit', [AuditReportController::class, 'download']);
+
+            // Fase 6: enlaces públicos revocables del portal (CU-15).
+            Route::get('/projects/{project}/share-links', [ProjectShareLinkController::class, 'index']);
+            Route::post('/projects/{project}/share-links', [ProjectShareLinkController::class, 'store']);
+            Route::delete(
+                '/projects/{project}/share-links/{shareLink}',
+                [ProjectShareLinkController::class, 'destroy'],
+            );
         });
 
         // CU-02/CU-03: administración de usuarios y catálogos.

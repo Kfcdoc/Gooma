@@ -12,16 +12,19 @@ La especificación funcional completa (licitación, reglas de negocio RN-01 a
 RN-23, procesos, casos de uso CU-01 a CU-16, cronograma e investigación) vive en
 [`docs/Gooma.md`](docs/Gooma.md) y es la fuente de verdad del proyecto.
 
-> **Estado actual: Fase 5 completada.** Infraestructura Docker, autenticación con
+> **Estado actual: Fase 6 completada.** Infraestructura Docker, autenticación con
 > Sanctum sobre MongoDB, roles (administrador, gestor, cliente), clientes,
 > proyectos, equipo, tarifas vigentes, tecnologías y horas, más el módulo
 > financiero: anticipos, facturas emitida/cancelada, gastos, extras configurables
 > y divisas MXN/USD/EUR con tipo de cambio congelado por movimiento. La fase 5
-> agrega la **bitácora de auditoría inmutable** (movimiento y entrada en la misma
-> transacción de MongoDB) y **reportes PDF/Excel** con divisa y tipo de cambio de
-> cada movimiento (RN-16 a RN-18). El seeder cuadra exacto con el presupuesto de
-> la sección 1.7. El Mapa del Dinero y el portal del cliente llegan en la fase 6
-> (ver [Roadmap](#roadmap)).
+> agregó la **bitácora de auditoría inmutable** y los **reportes PDF/Excel** con
+> divisa y tipo de cambio de cada movimiento (RN-16 a RN-18). La fase 6 suma el
+> **Mapa del Dinero** en tres columnas con d3-sankey (RN-22/RN-23), el **portal
+> de solo lectura del cliente** (CU-16) y **enlaces públicos revocables** con
+> token hasheado (CU-15). Incluye una SPA completa en React/TypeScript con login,
+> portafolio, detalle de proyecto, horas, movimientos, extras con total en vivo,
+> reportes y selector de divisa. El seeder cuadra exacto con el presupuesto de la
+> sección 1.7.
 
 ---
 
@@ -35,7 +38,8 @@ RN-23, procesos, casos de uso CU-01 a CU-16, cronograma e investigación) vive e
 | Frontend | React 19 + Vite 8 + TypeScript |
 | Autenticación | Laravel Sanctum con tokens Bearer (guardados en MongoDB) |
 | Reportes | `barryvdh/laravel-dompdf` + `maatwebsite/excel` |
-| Gráfica | d3-sankey (fase 6) |
+| Gráfica | d3-sankey (Mapa del Dinero) |
+| Ruteo SPA | react-router-dom |
 | Orquestación | Docker Compose |
 
 ## Arquitectura
@@ -127,8 +131,10 @@ docker compose exec mongo mongosh --quiet --eval 'rs.status().set'
 docker compose logs -f backend
 ```
 
-En el navegador, http://localhost:5173 muestra la portada de GooMaps con una
-tarjeta de diagnóstico: API, MongoDB, replica set y transacciones habilitadas.
+En el navegador, http://localhost:5173 abre la SPA de GooMaps. Inicia sesión con
+`gestor@goomaps.local` / `password` para recorrer el portafolio, el detalle del
+proyecto demo, el Mapa del Dinero, los reportes y los enlaces de consulta; usa
+`cliente@goomaps.local` para ver el portal de solo lectura sin tarifas internas.
 
 ### Comandos útiles
 
@@ -251,6 +257,54 @@ curl -s -OJ "$API/projects/GOOMAPS_ID/reports/audit?format=excel" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+### Endpoints de la fase 6
+
+El **Mapa del Dinero** devuelve nodos y enlaces listos para Sankey: cliente →
+proyecto → destinos (personas, herramientas por categoría, impuestos y extras).
+Los importes planeados usan la tasa vigente y los gastos conservan el snapshot
+de su movimiento (RN-12). El grosor de cada flujo es proporcional a su monto en
+la divisa solicitada (RN-23). El portal autenticado y el enlace público comparten
+el mismo contrato de solo lectura; si `show_rates_to_client` está desactivado,
+las personas se agregan en un nodo «Equipo» y no se envían tarifas individuales
+(RN-21).
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| `GET` | `/projects/{id}/money-map?currency=MXN\|USD\|EUR` | Según RN-20/RN-21 |
+| `GET` | `/projects/{id}/portal?currency=MXN\|USD\|EUR` | Cliente del proyecto, gestor o admin |
+| `GET` | `/projects/{id}/share-links` | Admin/gestor del proyecto |
+| `POST` | `/projects/{id}/share-links` | Admin/gestor del proyecto |
+| `DELETE` | `/projects/{id}/share-links/{linkId}` | Admin/gestor del proyecto |
+| `GET` | `/shared/{token}?currency=MXN\|USD\|EUR` | Público (máx. 60 req/min) |
+
+`POST /projects/{id}/share-links` acepta `label` (opcional, máx. 120 caracteres)
+y `expires_at` (`YYYY-MM-DD`, opcional). La respuesta incluye el token en claro y
+la URL del portal **una sola vez**; en MongoDB solo queda su hash SHA-256 y un
+prefijo para identificarlo. `DELETE` marca `revoked_at` sin borrar el historial.
+Los enlaces revocados, expirados o inexistentes responden `404`.
+
+```bash
+TOKEN='<token-del-gestor>'
+API=http://localhost:8000/api/v1
+PROJECT='<id-del-proyecto>'
+
+# Mapa del Dinero en dólares
+curl -s "$API/projects/$PROJECT/money-map?currency=USD" \
+  -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+
+# Crear un enlace público con vencimiento
+curl -s -X POST "$API/projects/$PROJECT/share-links" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{"label":"Constructora del Valle","expires_at":"2026-12-31"}'
+
+# Consultar el portal público sin token de sesión
+curl -s "$API/shared/<token>" -H 'Accept: application/json'
+```
+
+La SPA vive en `http://localhost:5173` y consume estos endpoints mediante el
+proxy `/api` de Vite.
+
 ```bash
 # Iniciar sesión
 curl -s -X POST http://localhost:8000/api/v1/auth/login \
@@ -341,6 +395,7 @@ Colecciones de MongoDB (los índices se crean con `migrate`):
 | `invoices` | Folio consecutivo, estado `emitida`/`cancelada` y snapshot de FX. |
 | `expenses` | Gastos con categoría, `iva_creditable=false`, `affects_margin=false` y snapshot de FX. |
 | `audit_logs` | Bitácora inmutable: usuario, acción, valores anterior/nuevo, importe, divisa y snapshot de FX. |
+| `project_share_links` | Enlaces públicos del portal: hash SHA-256 del token, prefijo, etiqueta, vencimiento y revocación. |
 
 RN-01 se cumple con `projects.manager_id`; `Project::scopeVisibleBy()` y las
 políticas aplican RN-20 (administrador ve todo, gestor ve sus proyectos, cliente
@@ -401,6 +456,27 @@ Decisiones e implementación de la fase 5:
   rango `from`/`to` filtra por fecha de la entrada en la bitácora; cada fila
   conserva la divisa original y el tipo de cambio congelado del movimiento, no
   la tasa vigente (RN-11/RN-12/RN-18).
+
+Decisiones e implementación de la fase 6:
+
+- El Mapa del Dinero siempre tiene tres columnas: cliente, proyecto y destinos
+  (RN-22). Las personas salen de las horas registradas; si aún no hay horas, se
+  usa la planeación por rol del presupuesto. Los gastos se agrupan por categoría
+  y se convierten con su snapshot de FX; los impuestos y extras activos son
+  destinos separados. El presupuesto no ejercido se muestra como «reserva».
+- El grosor de cada enlace es proporcional a su monto en la divisa elegida
+  (RN-23) y el tooltip muestra total y horas; la tarifa por hora solo aparece si
+  el usuario puede verla (RN-20/RN-21).
+- Con `show_rates_to_client` desactivado, el cliente y el enlace público reciben
+  un solo nodo «Equipo del proyecto», sin tarifas por persona, y `budget_lines`
+  no forma parte del contrato del portal (RN-21).
+- Los enlaces públicos (CU-15) se guardan hasheados con SHA-256, se entregan una
+  sola vez y se revocan de forma lógica. Un enlace revocado o expirado deja de
+  resolver sin afectar movimientos ni bitácora.
+- La SPA usa React 19 + TypeScript + react-router-dom. El cliente HTTP guarda el
+  token Sanctum en `localStorage`, agrega `Authorization: Bearer` y normaliza los
+  errores de validación de Laravel. El tema dorado y el Sankey son componentes
+  propios; el frontend no infiere tarifas: solo muestra las que la API expone.
 
 ## Variables de entorno
 
@@ -464,7 +540,7 @@ cambiar contraseñas existentes.
 docker compose exec backend php artisan test
 ```
 
-La fase 5 deja **73 pruebas (539 aserciones)**: login, credenciales inválidas,
+La fase 6 deja **85 pruebas (665 aserciones)**: login, credenciales inválidas,
 usuarios desactivados, `/me`, revocación de tokens, RBAC por rol
 (admin/gestor/cliente), validación de usuarios, hash de contraseñas, seeder
 idempotente, presupuesto exacto de la sección 1.7, diagnóstico de
@@ -476,9 +552,20 @@ margen, extras opcionales/necesarios (RN-13 a RN-15), tasas con API simulada,
 caché y respaldo, inmutabilidad del snapshot de FX (RN-11/RN-12), bitácora con
 usuario/antes/después, filtros y permisos de consulta, bloqueo de edición y
 borrado (RN-16/RN-17), reversión del movimiento si falla la bitácora, y reportes
-PDF/Excel con divisa y tipo de cambio por movimiento (RN-18). Las pruebas usan
+PDF/Excel con divisa y tipo de cambio por movimiento (RN-18). La fase 6 agrega
+pruebas del Mapa del Dinero (tres columnas, importes proporcionales, divisa y
+snapshot de gastos, agregación del cliente y permisos), del portal autenticado y
+del enlace público: token hasheado, acceso sin sesión, revocación, vencimiento,
+ocultamiento de tarifas y separación estricta entre proyectos. Las pruebas usan
 la base `goomaps_test`, vacían sus colecciones conservando los índices y jamás
 tocan `goomaps`.
+
+Para el frontend:
+
+```bash
+docker compose exec frontend npm run build   # TypeScript + Vite
+docker compose exec frontend npm run lint    # oxlint
+```
 
 ## Estructura del proyecto
 
@@ -498,9 +585,11 @@ goomaps/
 │   │   ├── Domain/Costs/       # BudgetCalculator (RN-15) y HourCost (RN-03)
 │   │   ├── Domain/Finance/     # ProjectFinanceService (RN-06 a RN-15)
 │   │   ├── Domain/Money/       # Money, Currency, ExchangeRateSnapshot
+│   │   ├── Domain/MoneyMap/    # MoneyMapService (RN-22/RN-23)
+│   │   ├── Domain/Portal/      # ClientPortalService (CU-15/CU-16, RN-21)
 │   │   ├── Exports/            # AuditReportExport (hoja Excel)
 │   │   ├── Http/
-│   │   │   ├── Controllers/Api/V1/  # health, auth y recursos fases 3 a 5
+│   │   │   ├── Controllers/Api/V1/  # health, auth y recursos fases 3 a 6
 │   │   │   ├── Middleware/     # role y active
 │   │   │   ├── Requests/       # validación por módulo
 │   │   │   └── Resources/      # representación JSON, sensible al rol (RN-21)
@@ -517,8 +606,13 @@ goomaps/
 │   └── tests/                  # Unit + Feature (base goomaps_test)
 └── frontend/                   # React + Vite + TypeScript
     └── src/
-        ├── lib/api.ts          # cliente HTTP base
-        ├── App.tsx             # portada + diagnóstico
+        ├── auth/               # AuthContext + sesión Sanctum
+        ├── components/         # layout, Mapa del Dinero (d3-sankey), portal
+        ├── pages/              # login, proyectos, detalle, reportes, portal público
+        ├── lib/api.ts          # cliente HTTP y tipos de la API
+        ├── lib/budget.ts       # recálculo de extras en vivo (RN-15)
+        ├── lib/format.ts       # importes, fechas y horas
+        ├── App.tsx             # rutas de la SPA
         └── App.css             # tema dorado
 ```
 
@@ -534,12 +628,14 @@ goomaps/
   inmutable por movimiento (RN-06 a RN-15).
 - [x] **Fase 5.** Bitácora inmutable (RN-16/RN-17) en la misma transacción del
   movimiento y reportes PDF/Excel con divisa y FX por movimiento (RN-18).
-- [ ] **Fase 6.** Mapa del Dinero y portal del cliente.
+- [x] **Fase 6.** Mapa del Dinero en d3-sankey (RN-22/RN-23), portal de solo
+  lectura (CU-16), enlaces públicos revocables (CU-15) y SPA completa en React.
 - [ ] **Fase 7.** Pruebas, seeders y documentación final.
 
 ## Capturas
 
-Las capturas del Mapa del Dinero se agregan en la fase 6.
+Las capturas del Mapa del Dinero, el portal del cliente y los reportes se
+agregan manualmente al cierre de la fase 6.
 
 ## Solución de problemas
 
