@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { api, firstError, type Project } from '../lib/api'
-import { formatCents, formatHours, formatDate, statusLabel } from '../lib/format'
+import { formatCentsAmount, formatHours, formatDate, statusLabel } from '../lib/format'
 
 export function ProjectsPage() {
   const { user } = useAuth()
@@ -34,11 +34,26 @@ export function ProjectsPage() {
     return `${project.name} ${project.code} ${project.client?.name ?? ''}`.toLowerCase().includes(term)
   })
 
+  const activeProjects = projects.filter((project) => project.status === 'active').length
+  const closedProjects = projects.length - activeProjects
+  const totalHours = projects.reduce((sum, project) => sum + Number(project.totals.total_hours ?? 0), 0)
+  const clientCount = new Set(
+    projects.map((project) => project.client?.name).filter((name): name is string => Boolean(name)),
+  ).size
+  const plannedByCurrency = new Map<string, number>()
+
+  for (const project of projects) {
+    plannedByCurrency.set(
+      project.base_currency,
+      (plannedByCurrency.get(project.base_currency) ?? 0) + project.totals.planned_total_cents,
+    )
+  }
+
   return (
     <div className="page-stack">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Portafolio</p>
+          <p className="eyebrow">Panel</p>
           <h1>Proyectos</h1>
           <p className="lede">
             {user?.role === 'cliente'
@@ -64,12 +79,46 @@ export function ProjectsPage() {
 
       {error && <p className="alert alert-error">{error}</p>}
 
+      {!loading && projects.length > 0 && (
+        <section className="stats" aria-label="Resumen del portafolio">
+          <article className="stat">
+            <span className="stat-label">Proyectos</span>
+            <strong>{projects.length}</strong>
+            <small>
+              {activeProjects} {activeProjects === 1 ? 'activo' : 'activos'} · {closedProjects}{' '}
+              {closedProjects === 1 ? 'cerrado' : 'cerrados'}
+            </small>
+          </article>
+          <article className="stat">
+            <span className="stat-label">Clientes</span>
+            <strong>{clientCount}</strong>
+            <small>Con al menos un proyecto</small>
+          </article>
+          <article className="stat">
+            <span className="stat-label">Horas registradas</span>
+            <strong>{formatHours(totalHours)}</strong>
+            <small>Acumulado del portafolio</small>
+          </article>
+          {[...plannedByCurrency.entries()].map(([currency, cents], index) => (
+            <article className={`stat ${index === 0 ? 'is-total' : ''}`} key={currency}>
+              <span className="stat-label">Planeado · {currency}</span>
+              <strong>{formatCentsAmount(cents)}</strong>
+              <small>Suma del portafolio</small>
+            </article>
+          ))}
+        </section>
+      )}
+
       {loading ? (
         <p className="muted">Cargando proyectos…</p>
       ) : filtered.length === 0 ? (
         <div className="empty-state">
           <h3>No hay proyectos para mostrar</h3>
-          <p>{canCreate ? 'Crea el primero para empezar a registrar horas y movimientos.' : 'El gestor aún no ha compartido un proyecto contigo.'}</p>
+          <p>
+            {canCreate
+              ? 'Crea el primero para empezar a registrar horas y movimientos.'
+              : 'El gestor aún no ha compartido un proyecto contigo.'}
+          </p>
           {canCreate && <Link className="btn btn-gold" to="/projects/new">Crear proyecto</Link>}
         </div>
       ) : (
@@ -90,12 +139,12 @@ export function ProjectsPage() {
 
               <dl className="mini-stats">
                 <div>
-                  <dt>Planeado</dt>
-                  <dd>{formatCents(project.totals.planned_total_cents, project.base_currency)}</dd>
+                  <dt>Planeado · {project.base_currency}</dt>
+                  <dd>{formatCentsAmount(project.totals.planned_total_cents)}</dd>
                 </div>
                 <div>
-                  <dt>Costo real</dt>
-                  <dd>{formatCents(project.totals.actual_base_cost_cents, project.base_currency)}</dd>
+                  <dt>Costo real · {project.base_currency}</dt>
+                  <dd>{formatCentsAmount(project.totals.actual_base_cost_cents)}</dd>
                 </div>
                 <div>
                   <dt>Horas</dt>

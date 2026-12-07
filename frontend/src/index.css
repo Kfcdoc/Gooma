@@ -1,10 +1,71 @@
+/* GooMaps · tokens de diseño y estilos base.
+   Cambia aquí colores, espaciados y radios: toda la interfaz los consume. */
+
 :root {
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  color: #f3ead9;
-  background-color: #080605;
+  color-scheme: light;
+
+  /* Tipografía */
+  --font-sans: 'Inter', 'Inter var', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'SFMono-Regular', ui-monospace, 'Cascadia Code', Menlo, monospace;
+
+  /* Colores */
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f1f3f6;
+  --color-surface-muted: #e9edf2;
+  --color-text: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-muted: #6b7788;
+  --color-navy: #0f172a;
+  --color-navy-soft: #17233a;
+  --color-gold: #c9a227;
+  --color-gold-strong: #a8871b;
+  --color-gold-soft: #e4c96b;
+  --color-gold-tint: rgba(201, 162, 39, 0.12);
+  --color-green: #3f7d5a;
+  --color-green-bg: #eaf4ee;
+  --color-red: #a64b4b;
+  --color-red-bg: #fbecec;
+  --color-border: #e3e7ee;
+  --color-border-strong: #cfd6e0;
+  --color-focus: rgba(201, 162, 39, 0.35);
+
+  /* Espaciado */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 56px;
+
+  /* Radios */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  /* Sombras */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 10px 24px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.12);
+
+  /* Layout */
+  --sidebar-width: 264px;
+  --content-max: 1440px;
+
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background-color: var(--color-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 * {
@@ -19,18 +80,26 @@ body,
 
 body {
   margin: 0;
-  background:
-    radial-gradient(1100px 600px at 15% -10%, rgba(212, 175, 55, 0.12), transparent 60%),
-    radial-gradient(900px 500px at 100% 10%, rgba(140, 96, 20, 0.16), transparent 55%),
-    #080605;
+  min-width: 320px;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 h1,
 h2,
-h3 {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 400;
+h3,
+h4,
+h5,
+h6 {
   margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 p {
@@ -41,13 +110,44 @@ a {
   color: inherit;
 }
 
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
 code {
-  font-family: 'SFMono-Regular', ui-monospace, Menlo, monospace;
-  font-size: 0.85em;
-  color: #f0d58a;
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--color-gold-strong);
+  background: var(--color-gold-tint);
+  border-radius: var(--radius-xs);
+  padding: 1px 5px;
 }
 
 ::selection {
-  background: rgba(212, 175, 55, 0.35);
-  color: #fffaf0;
+  background: rgba(201, 162, 39, 0.28);
+  color: var(--color-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
 }

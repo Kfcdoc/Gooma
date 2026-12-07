@@ -23,6 +23,7 @@ import {
 import { DEFAULT_EXTRAS, computeBudget } from '../lib/budget'
 import {
   formatCents,
+  formatCentsAmount,
   formatDate,
   formatHours,
   formatMoney,
@@ -454,55 +455,85 @@ export function ProjectDetailPage() {
             </button>
           </div>
         </div>
-        <label className="currency-picker">
-          <span>Divisa</span>
-          <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
-            {['MXN', 'USD', 'EUR'].map((code) => (
-              <option key={code} value={code}>{code}</option>
-            ))}
-          </select>
-        </label>
       </header>
 
       {error && <p className="alert alert-error">{error}</p>}
       {notice && <p className="alert alert-ok">{notice}</p>}
 
-      <section className="stats">
+      <section className="stats" aria-label="Resumen financiero">
         <article className="stat">
-          <span className="stat-label">Total planeado</span>
-          <strong>{formatMoney(summary.planned_total, summary.display_currency)}</strong>
-          <small>Con extras activos</small>
+          <span className="stat-label">Costo base</span>
+          <strong>
+            <span className="stat-currency">{extrasData.currency}</span>
+            {formatCentsAmount(extrasData.base_cost_cents)}
+          </strong>
+          <small>Presupuesto sin extras</small>
         </article>
         <article className="stat">
-          <span className="stat-label">Anticipos</span>
-          <strong>{formatMoney(summary.applied_advances, summary.display_currency)}</strong>
-          <small>Aplicados al proyecto</small>
+          <span className="stat-label">Extras</span>
+          <strong>
+            <span className="stat-currency">{extrasData.currency}</span>
+            {formatCentsAmount(extrasData.extras_cents)}
+          </strong>
+          <small>Imprevistos, margen y riesgo</small>
+        </article>
+        <article className="stat">
+          <span className="stat-label">IVA</span>
+          <strong>
+            <span className="stat-currency">{extrasData.currency}</span>
+            {formatCentsAmount(extrasData.tax_cents)}
+          </strong>
+          <small>Impuestos del presupuesto</small>
+        </article>
+        <article className="stat is-total">
+          <span className="stat-label">Total</span>
+          <strong>
+            <span className="stat-currency">{extrasData.currency}</span>
+            {formatCentsAmount(extrasData.total_cents)}
+          </strong>
+          <small>Presupuesto vigente</small>
         </article>
         <article className="stat">
           <span className="stat-label">Facturado</span>
-          <strong>{formatMoney(summary.issued_invoices, summary.display_currency)}</strong>
-          <small>Solo emitidas</small>
+          <strong>
+            <span className="stat-currency">{summary.display_currency}</span>
+            {formatCentsAmount(summary.issued_invoices_cents)}
+          </strong>
+          <small>Solo facturas emitidas</small>
         </article>
         <article className={`stat stat-balance ${summary.balance_status}`}>
           <span className="stat-label">{balanceLabel}</span>
-          <strong>{formatMoney(summary.billable_balance, summary.display_currency)}</strong>
+          <strong>
+            <span className="stat-currency">{summary.display_currency}</span>
+            {formatCentsAmount(summary.billable_balance_cents)}
+          </strong>
           <small>Gastos: {formatMoney(summary.expenses, summary.display_currency)}</small>
         </article>
       </section>
 
-      <section className="panel map-panel">
+      <section className="panel map-panel" id="mapa-dinero">
         <div className="panel-heading">
           <div>
             <p className="card-eyebrow">RN-22 / RN-23</p>
             <h2>Mapa del Dinero</h2>
           </div>
-          <div className="map-totals">
-            <span>{formatMoney(map.totals.total, map.totals.currency)}</span>
-            <small>
-              Personas {formatMoney(map.totals.people, map.totals.currency)} ·
-              Herramientas {formatMoney(map.totals.tools, map.totals.currency)} ·
-              Impuestos {formatMoney(map.totals.taxes, map.totals.currency)}
-            </small>
+          <div className="map-controls">
+            <div className="map-totals">
+              <span>{formatMoney(map.totals.total, map.totals.currency)}</span>
+              <small>
+                Personas {formatMoney(map.totals.people, map.totals.currency)} ·
+                Herramientas {formatMoney(map.totals.tools, map.totals.currency)} ·
+                Impuestos {formatMoney(map.totals.taxes, map.totals.currency)}
+              </small>
+            </div>
+            <label className="currency-picker">
+              <span>Divisa</span>
+              <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
+                {['MXN', 'USD', 'EUR'].map((code) => (
+                  <option key={code} value={code}>{code}</option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
         <MoneyMap data={map} />
@@ -567,7 +598,7 @@ export function ProjectDetailPage() {
             <dl className="totals-list">
               <div><dt>Subtotal</dt><dd>{formatCents(budget.subtotalCents, extrasData.currency)}</dd></div>
               <div><dt>IVA</dt><dd>{formatCents(budget.taxCents, extrasData.currency)}</dd></div>
-              <div><dt>Total</dt><dd>{formatCents(budget.totalCents, extrasData.currency)}</dd></div>
+              <div className="is-total"><dt>Total</dt><dd>{formatCents(budget.totalCents, extrasData.currency)}</dd></div>
               <div><dt>Sin riesgo opcional</dt><dd>{formatCents(budget.totalWithoutOptionalCents, extrasData.currency)}</dd></div>
             </dl>
 
@@ -861,7 +892,7 @@ export function ProjectDetailPage() {
           </div>
         </section>
 
-        <section className="panel share-panel">
+        <section className="panel share-panel" id="portal-cliente">
           <div className="panel-heading">
             <div>
               <p className="card-eyebrow">CU-15</p>

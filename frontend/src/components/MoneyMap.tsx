@@ -25,14 +25,14 @@ interface HoverState {
 }
 
 const NODE_COLORS: Record<string, string> = {
-  client: '#d4af37',
-  project: '#f0d58a',
-  person: '#b8860b',
-  people: '#b8860b',
-  tool: '#9a6b2f',
-  tax: '#c26b4a',
-  extra: '#8a9a5b',
-  reserve: '#5f6b76',
+  client: '#c9a227',
+  project: '#e4c96b',
+  person: '#d9b44a',
+  people: '#d9b44a',
+  tool: '#8c7a4a',
+  tax: '#c98b6b',
+  extra: '#8fa07a',
+  reserve: '#6b7280',
 }
 
 function truncated(value: string, size = 26): string {
@@ -87,21 +87,22 @@ export function MoneyMap({ data }: { data: MoneyMapData }) {
 
   return (
     <div className="money-map">
-      <svg
-        className="money-map-svg"
+      <div className="money-map-canvas">
+        <svg
+          className="money-map-svg"
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         role="img"
         aria-label="Mapa del Dinero: cliente, proyecto y destinos"
       >
         <defs>
           <linearGradient id="gold-flow" x1="0" x2="1">
-            <stop offset="0%" stopColor="#d4af37" stopOpacity="0.18" />
-            <stop offset="55%" stopColor="#f0d58a" stopOpacity="0.5" />
-            <stop offset="100%" stopColor="#b8860b" stopOpacity="0.55" />
+            <stop offset="0%" stopColor="#c9a227" stopOpacity="0.16" />
+            <stop offset="55%" stopColor="#e4c96b" stopOpacity="0.48" />
+            <stop offset="100%" stopColor="#a8871b" stopOpacity="0.55" />
           </linearGradient>
           <linearGradient id="node-glow" x1="0" x2="1">
-            <stop offset="0%" stopColor="#fff6d5" />
-            <stop offset="100%" stopColor="#d4af37" />
+            <stop offset="0%" stopColor="#f6e7b0" />
+            <stop offset="100%" stopColor="#c9a227" />
           </linearGradient>
         </defs>
 
@@ -175,8 +176,9 @@ export function MoneyMap({ data }: { data: MoneyMapData }) {
               )}
             </g>
           )
-        })}
-      </svg>
+          })}
+        </svg>
+      </div>
 
       {hover && (
         <div
@@ -215,6 +217,7 @@ export function MoneyMap({ data }: { data: MoneyMapData }) {
         <span><i className="dot dot-tax" />Impuestos</span>
         <span><i className="dot dot-extra" />Extras</span>
       </div>
+      <p className="map-hint">Desliza horizontalmente para ver el mapa completo.</p>
     </div>
   )
 }

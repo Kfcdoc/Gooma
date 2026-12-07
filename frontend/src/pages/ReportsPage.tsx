@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { api, firstError, type AuditEntry, type Project } from '../lib/api'
 import { formatDate, formatDateTime, formatMoney } from '../lib/format'
 import { today } from '../lib/format'
@@ -23,6 +23,7 @@ const EMPTY_FILTERS: Filters = { from: '', to: '', action: '' }
 
 export function ReportsPage() {
   const { id } = useParams()
+  const { hash } = useLocation()
   const [project, setProject] = useState<Project | null>(null)
   const [entries, setEntries] = useState<AuditEntry[]>([])
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
@@ -57,6 +58,11 @@ export function ReportsPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (hash !== '#bitacora') return
+    document.getElementById('bitacora')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [hash, loading])
 
   async function download(format: 'pdf' | 'excel') {
     if (!id) return
@@ -166,7 +172,7 @@ export function ReportsPage() {
         </form>
       </section>
 
-      <section className="panel">
+      <section className="panel" id="bitacora">
         <div className="panel-heading">
           <h3>Movimientos auditados</h3>
           <span className="muted">Los registros no se pueden editar ni eliminar.</span>
@@ -242,7 +248,7 @@ export function ReportsPage() {
 
       <footer className="portal-footer">
         <span>Reportes con divisa original y tipo de cambio congelado de cada movimiento.</span>
-        <span>Generado desde GooMaps · Fase 6</span>
+        <span>Generado desde GooMaps · Fase 7</span>
       </footer>
     </div>
   )

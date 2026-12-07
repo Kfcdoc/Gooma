@@ -1,13 +1,19 @@
 /** Formato de importes, fechas y porcentajes para toda la interfaz. */
 
-export function formatMoney(amount: string | number | null | undefined, currency: string): string {
+export function formatAmount(amount: string | number | null | undefined): string {
   const value = Number(amount ?? 0)
-  const formatted = new Intl.NumberFormat('es-MX', {
+  return new Intl.NumberFormat('es-MX', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number.isFinite(value) ? value : 0)
+}
 
-  return `${currency} ${formatted}`
+export function formatCentsAmount(cents: number | null | undefined): string {
+  return formatAmount((cents ?? 0) / 100)
+}
+
+export function formatMoney(amount: string | number | null | undefined, currency: string): string {
+  return `${currency} ${formatAmount(amount)}`
 }
 
 export function formatCents(cents: number | null | undefined, currency: string): string {

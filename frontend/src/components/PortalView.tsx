@@ -1,5 +1,5 @@
 import type { PortalData, PortalMovement } from '../lib/api'
-import { formatCents, formatDate, formatDateTime, formatHours, formatMoney, statusLabel } from '../lib/format'
+import { formatCents, formatCentsAmount, formatDate, formatDateTime, formatHours, formatMoney, statusLabel } from '../lib/format'
 import { MoneyMap } from './MoneyMap'
 
 interface PortalViewProps {
@@ -89,35 +89,39 @@ export function PortalView({ data, currency, onCurrencyChange, publicView = fals
             {data.shared?.label && <span className="chip">{data.shared.label}</span>}
           </div>
         </div>
-        <label className="currency-picker">
-          <span>Divisa</span>
-          <select value={currency} onChange={(event) => onCurrencyChange(event.target.value)}>
-            {['MXN', 'USD', 'EUR'].map((code) => (
-              <option key={code} value={code}>{code}</option>
-            ))}
-          </select>
-        </label>
       </header>
 
       <section className="stats">
         <article className="stat">
           <span className="stat-label">Total planeado</span>
-          <strong>{formatMoney(financial.planned_total, financial.display_currency)}</strong>
+          <strong>
+            <span className="stat-currency">{financial.display_currency}</span>
+            {formatCentsAmount(financial.planned_total_cents)}
+          </strong>
           <small>Presupuesto vigente</small>
         </article>
         <article className="stat">
           <span className="stat-label">Anticipos aplicados</span>
-          <strong>{formatMoney(financial.applied_advances, financial.display_currency)}</strong>
+          <strong>
+            <span className="stat-currency">{financial.display_currency}</span>
+            {formatCentsAmount(financial.applied_advances_cents)}
+          </strong>
           <small>Dinero recibido</small>
         </article>
         <article className="stat">
           <span className="stat-label">Facturado</span>
-          <strong>{formatMoney(financial.issued_invoices, financial.display_currency)}</strong>
+          <strong>
+            <span className="stat-currency">{financial.display_currency}</span>
+            {formatCentsAmount(financial.issued_invoices_cents)}
+          </strong>
           <small>Solo facturas emitidas</small>
         </article>
         <article className={`stat stat-balance ${financial.balance_status}`}>
           <span className="stat-label">Saldo por pagar</span>
-          <strong>{formatMoney(financial.billable_balance, financial.display_currency)}</strong>
+          <strong>
+            <span className="stat-currency">{financial.display_currency}</span>
+            {formatCentsAmount(financial.billable_balance_cents)}
+          </strong>
           <small>
             {financial.balance_status === 'a_favor'
               ? 'Saldo a favor del cliente'
@@ -128,15 +132,25 @@ export function PortalView({ data, currency, onCurrencyChange, publicView = fals
         </article>
       </section>
 
-      <section className="panel map-panel">
+      <section className="panel map-panel" id="mapa-dinero">
         <div className="panel-heading">
           <div>
             <p className="card-eyebrow">RN-22 / RN-23</p>
             <h2>Mapa del Dinero</h2>
           </div>
-          <span className="pill">
-            {formatMoney(data.money_map.totals.total, data.money_map.totals.currency)}
-          </span>
+          <div className="map-controls">
+            <span className="pill">
+              {formatMoney(data.money_map.totals.total, data.money_map.totals.currency)}
+            </span>
+            <label className="currency-picker">
+              <span>Divisa</span>
+              <select value={currency} onChange={(event) => onCurrencyChange(event.target.value)}>
+                {['MXN', 'USD', 'EUR'].map((code) => (
+                  <option key={code} value={code}>{code}</option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
         <MoneyMap data={data.money_map} />
       </section>
