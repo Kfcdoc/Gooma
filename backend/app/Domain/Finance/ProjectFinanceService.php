@@ -2,11 +2,13 @@
 
 namespace App\Domain\Finance;
 
+use App\Domain\Audit\AuditLogger;
 use App\Domain\Costs\BudgetCalculator;
 use App\Domain\Money\Currency;
 use App\Domain\Money\ExchangeRateSnapshot;
 use App\Domain\Money\Money;
 use App\Models\Advance;
+use App\Models\AuditLog;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Project;
@@ -20,9 +22,16 @@ use InvalidArgumentException;
  * Todo importe se maneja en centavos con BCMath. Cada movimiento guarda el
  * snapshot completo de tasas vigentes en su fecha; ese snapshot nunca se
  * reescribe (RN-11) y es la fuente para reportarlo en otra divisa (RN-12).
+ * En la fase 5 cada movimiento escribe su bitácora dentro de la misma
+ * transacción (RN-16).
  */
 final class ProjectFinanceService
 {
+    public function __construct(private readonly AuditLogger $audit)
+    {
+        //
+    }
+
     /** CU-08: registrar anticipo con tasa del día y aplicarlo al saldo. */
     public function registerAdvance(
         Project $project,
@@ -35,7 +44,8 @@ final class ProjectFinanceService
         return DB::transaction(function () use ($project, $data, $fx, $money): Advance {
             $base = $fx->convert($money, $this->baseCurrency($project));
 
-            return $project->advances()->create([
+            /** @var Advance $advance */
+            $advance = $project->advances()->create([
                 'concept' => $data['concept'],
                 'reference' => $data['reference'] ?? null,
                 'amount_cents' => $money->cents,
@@ -46,6 +56,15 @@ final class ProjectFinanceService
                 'applied_at' => now(),
                 'notes' => $data['notes'] ?? null,
             ] + $this->snapshotData($data, $fx));
+
+            $this->audit->movementCreated(
+                $project,
+                AuditLog::ACTION_ADVANCE_CREATED,
+                $advance,
+                "Anticipo «{$advance->concept}» registrado.",
+            );
+
+            return $advance;
         });
     }
 
@@ -76,7 +95,8 @@ final class ProjectFinanceService
             $base = $fx->convert($money, $this->baseCurrency($project));
             $sequence = (int) (Invoice::max('sequence') ?? 0) + 1;
 
-            return $project->invoices()->create([
+            /** @var Invoice $invoice */
+            $invoice = $project->invoices()->create([
                 'folio' => sprintf('FAC-%d-%05d', now()->year, $sequence),
                 'sequence' => $sequence,
                 'concept' => $data['concept'],
@@ -87,6 +107,15 @@ final class ProjectFinanceService
                 'status' => Invoice::STATUS_EMITIDA,
                 'notes' => $data['notes'] ?? null,
             ] + $this->snapshotData($data, $fx));
+
+            $this->audit->movementCreated(
+                $project,
+                AuditLog::ACTION_INVOICE_ISSUED,
+                $invoice,
+                "Factura {$invoice->folio} emitida.",
+            );
+
+            return $invoice;
         });
     }
 
@@ -105,7 +134,9 @@ final class ProjectFinanceService
             ]);
         }
 
-        return DB::transaction(function () use ($invoice, $reason): Invoice {
+        return DB::transaction(function () use ($invoice, $project, $reason): Invoice {
+            $before = $this->audit->snapshot($invoice);
+
             $invoice->update([
                 'status' => Invoice::STATUS_CANCELADA,
                 'cancellation_reason' => $reason,
@@ -114,6 +145,15 @@ final class ProjectFinanceService
 
             /** @var Invoice $fresh */
             $fresh = $invoice->fresh();
+
+            if ($project !== null) {
+                $this->audit->movementCancelled(
+                    $project,
+                    $fresh,
+                    $before,
+                    "Factura {$fresh->folio} cancelada: {$reason}",
+                );
+            }
 
             return $fresh;
         });
@@ -131,7 +171,8 @@ final class ProjectFinanceService
         return DB::transaction(function () use ($project, $data, $fx, $money): Expense {
             $base = $fx->convert($money, $this->baseCurrency($project));
 
-            return $project->expenses()->create([
+            /** @var Expense $expense */
+            $expense = $project->expenses()->create([
                 'concept' => $data['concept'],
                 'category' => $data['category'],
                 'supplier' => $data['supplier'] ?? null,
@@ -143,6 +184,15 @@ final class ProjectFinanceService
                 'affects_margin' => false,
                 'notes' => $data['notes'] ?? null,
             ] + $this->snapshotData($data, $fx));
+
+            $this->audit->movementCreated(
+                $project,
+                AuditLog::ACTION_EXPENSE_CREATED,
+                $expense,
+                "Gasto «{$expense->concept}» registrado.",
+            );
+
+            return $expense;
         });
     }
 
@@ -171,13 +221,31 @@ final class ProjectFinanceService
         $budget = BudgetCalculator::calculate($baseCost->cents, $extras);
         $budget['currency'] = $baseCurrency->value;
         $budget['calculated_at'] = now()->toIso8601String();
+        $before = [
+            'extras' => $project->extras ?? [],
+            'budget' => $project->budget ?? [],
+        ];
 
-        $project->update([
-            'extras' => $extras,
-            'budget' => $budget,
-        ]);
+        return DB::transaction(function () use ($project, $extras, $budget, $before): Project {
+            $project->update([
+                'extras' => $extras,
+                'budget' => $budget,
+            ]);
 
-        return $project->fresh();
+            /** @var Project $fresh */
+            $fresh = $project->fresh();
+
+            $this->audit->extrasUpdated(
+                $project,
+                $before,
+                [
+                    'extras' => $fresh->extras ?? [],
+                    'budget' => $fresh->budget ?? [],
+                ],
+            );
+
+            return $fresh;
+        });
     }
 
     /** Saldo facturable: total − anticipos aplicados − facturas emitidas. */

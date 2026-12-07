@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AdvanceController;
+use App\Http\Controllers\Api\V1\AuditLogController;
+use App\Http\Controllers\Api\V1\AuditReportController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutAllController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
@@ -28,7 +30,7 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Autenticación por token Bearer de Sanctum. Las fases 3 y 4 cubren clientes,
 | proyectos, equipo, horas, anticipos, facturas, gastos, extras y divisas.
-| La bitácora y los reportes llegan en la fase 5.
+| La fase 5 agrega la bitácora de solo lectura y los reportes de auditoría.
 */
 
 Route::prefix('v1')->group(function (): void {
@@ -111,6 +113,10 @@ Route::prefix('v1')->group(function (): void {
             );
             Route::post('/projects/{project}/expenses', [ExpenseController::class, 'store']);
             Route::put('/projects/{project}/extras', [ProjectExtrasController::class, 'update']);
+
+            // Fase 5: bitácora de solo lectura y reportes PDF/Excel (RN-16 a RN-18).
+            Route::get('/projects/{project}/audit', [AuditLogController::class, 'index']);
+            Route::get('/projects/{project}/reports/audit', [AuditReportController::class, 'download']);
         });
 
         // CU-02/CU-03: administración de usuarios y catálogos.

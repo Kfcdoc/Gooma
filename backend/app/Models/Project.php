@@ -132,6 +132,12 @@ class Project extends Model
         return $this->hasMany(Expense::class);
     }
 
+    /** Bitácora de auditoría del proyecto (RN-16/RN-17). */
+    public function auditLogs(): HasMany
+    {
+        return $this->hasMany(AuditLog::class);
+    }
+
     /** RN-20: administrador ve todo; gestor ve los suyos; cliente ve el suyo. */
     public function isVisibleBy(User $user): bool
     {

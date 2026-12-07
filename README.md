@@ -12,13 +12,16 @@ La especificación funcional completa (licitación, reglas de negocio RN-01 a
 RN-23, procesos, casos de uso CU-01 a CU-16, cronograma e investigación) vive en
 [`docs/Gooma.md`](docs/Gooma.md) y es la fuente de verdad del proyecto.
 
-> **Estado actual: Fase 4 completada.** Infraestructura Docker, autenticación con
+> **Estado actual: Fase 5 completada.** Infraestructura Docker, autenticación con
 > Sanctum sobre MongoDB, roles (administrador, gestor, cliente), clientes,
 > proyectos, equipo, tarifas vigentes, tecnologías y horas, más el módulo
 > financiero: anticipos, facturas emitida/cancelada, gastos, extras configurables
-> y divisas MXN/USD/EUR con tipo de cambio congelado por movimiento. El seeder
-> cuadra exacto con el presupuesto de la sección 1.7. La bitácora y los reportes
-> llegan en la fase 5 (ver [Roadmap](#roadmap)).
+> y divisas MXN/USD/EUR con tipo de cambio congelado por movimiento. La fase 5
+> agrega la **bitácora de auditoría inmutable** (movimiento y entrada en la misma
+> transacción de MongoDB) y **reportes PDF/Excel** con divisa y tipo de cambio de
+> cada movimiento (RN-16 a RN-18). El seeder cuadra exacto con el presupuesto de
+> la sección 1.7. El Mapa del Dinero y el portal del cliente llegan en la fase 6
+> (ver [Roadmap](#roadmap)).
 
 ---
 
@@ -31,7 +34,7 @@ RN-23, procesos, casos de uso CU-01 a CU-16, cronograma e investigación) vive e
 | Driver | `mongodb/laravel-mongodb` + extensión PHP `mongodb` |
 | Frontend | React 19 + Vite 8 + TypeScript |
 | Autenticación | Laravel Sanctum con tokens Bearer (guardados en MongoDB) |
-| Reportes | DomPDF + Maatwebsite/Excel (fase 5) |
+| Reportes | `barryvdh/laravel-dompdf` + `maatwebsite/excel` |
 | Gráfica | d3-sankey (fase 6) |
 | Orquestación | Docker Compose |
 
@@ -210,6 +213,44 @@ usan los respaldos `FX_FALLBACK_*` y la respuesta indica `source: "fallback"`.
 Cada movimiento guarda `fx.rates`, `fx.date` y `fx.source`; `display` muestra su
 importe en la divisa solicitada con ese snapshot, nunca con la tasa actual.
 
+### Endpoints de la fase 5
+
+La bitácora es de **solo lectura**: no existen `POST`, `PUT` ni `DELETE` sobre
+sus entradas y el modelo bloquea cualquier intento de edición o borrado. Cada
+anticipo, factura emitida/cancelada, gasto y cambio de extras escribe su entrada
+en la **misma transacción de MongoDB** que el movimiento; si la bitácora falla,
+la operación completa se revierte. Los reportes respetan el alcance RN-20 y
+aplican el rango de fechas sobre la fecha y hora de la entrada en la bitácora.
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| `GET` | `/projects/{id}/audit?from=YYYY-MM-DD&to=YYYY-MM-DD&action=...&limit=100` | Admin/gestor del proyecto |
+| `GET` | `/projects/{id}/reports/audit?format=pdf&from=YYYY-MM-DD&to=YYYY-MM-DD` | Admin/gestor del proyecto |
+| `GET` | `/projects/{id}/reports/audit?format=excel&from=YYYY-MM-DD&to=YYYY-MM-DD` | Admin/gestor del proyecto |
+
+`action` acepta `advance.created`, `invoice.issued`, `invoice.cancelled`,
+`expense.created` y `extras.updated`. El reporte incluye usuario, acción, valor
+anterior, valor nuevo, fecha del movimiento, **divisa, importe, tipo de cambio
+del snapshot, fecha y fuente del FX**, importe en divisa base y una columna de
+cambio legible. El PDF usa A4 horizontal y el Excel una hoja `Bitácora` con
+encabezados y las columnas completas.
+
+```bash
+# Bitácora del proyecto (más recientes primero)
+curl -s "$API/projects/GOOMAPS_ID/audit?limit=50" \
+  -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+
+# Solo facturas canceladas en un rango
+curl -s "$API/projects/GOOMAPS_ID/audit?action=invoice.cancelled&from=2026-12-01&to=2026-12-31" \
+  -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+
+# Descargar reporte PDF y Excel
+curl -s -OJ "$API/projects/GOOMAPS_ID/reports/audit?format=pdf" \
+  -H "Authorization: Bearer $TOKEN"
+curl -s -OJ "$API/projects/GOOMAPS_ID/reports/audit?format=excel" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
 ```bash
 # Iniciar sesión
 curl -s -X POST http://localhost:8000/api/v1/auth/login \
@@ -299,6 +340,7 @@ Colecciones de MongoDB (los índices se crean con `migrate`):
 | `advances` | Anticipos aplicados al saldo con importe, divisa y snapshot de FX. |
 | `invoices` | Folio consecutivo, estado `emitida`/`cancelada` y snapshot de FX. |
 | `expenses` | Gastos con categoría, `iva_creditable=false`, `affects_margin=false` y snapshot de FX. |
+| `audit_logs` | Bitácora inmutable: usuario, acción, valores anterior/nuevo, importe, divisa y snapshot de FX. |
 
 RN-01 se cumple con `projects.manager_id`; `Project::scopeVisibleBy()` y las
 políticas aplican RN-20 (administrador ve todo, gestor ve sus proyectos, cliente
@@ -344,6 +386,21 @@ Decisiones registradas e implementadas en la fase 4:
   proyecto; `budget_lines`, extras y horas individuales se ocultan salvo que el
   gestor active `show_rates_to_client`. El portal de la fase 6 consumirá este
   mismo contrato.
+
+Decisiones e implementación de la fase 5:
+
+- La bitácora registra `advance.created`, `invoice.issued`, `invoice.cancelled`,
+  `expense.created` y `extras.updated` con usuario, acción, valor anterior,
+  valor nuevo, fecha/hora, importe, divisa y snapshot completo de FX (RN-16).
+- El movimiento y su entrada de bitácora se escriben dentro de la misma
+  transacción de MongoDB; una prueba fuerza el fallo de la bitácora y verifica
+  que el anticipo no queda persistido.
+- La bitácora no tiene endpoints de edición ni borrado y el modelo
+  `AuditLog` lanza `LogicException` ante `update()` o `delete()` (RN-17).
+- Los reportes PDF/Excel se generan bajo demanda y no se guardan en disco. El
+  rango `from`/`to` filtra por fecha de la entrada en la bitácora; cada fila
+  conserva la divisa original y el tipo de cambio congelado del movimiento, no
+  la tasa vigente (RN-11/RN-12/RN-18).
 
 ## Variables de entorno
 
@@ -407,7 +464,7 @@ cambiar contraseñas existentes.
 docker compose exec backend php artisan test
 ```
 
-La fase 4 deja **63 pruebas (397 aserciones)**: login, credenciales inválidas,
+La fase 5 deja **73 pruebas (539 aserciones)**: login, credenciales inválidas,
 usuarios desactivados, `/me`, revocación de tokens, RBAC por rol
 (admin/gestor/cliente), validación de usuarios, hash de contraseñas, seeder
 idempotente, presupuesto exacto de la sección 1.7, diagnóstico de
@@ -416,9 +473,12 @@ tecnologías, tarifas vigentes por fecha (RN-04), horas con snapshot y recálcul
 del costo real (RN-03), dinero y conversión con BCMath, anticipos, saldo
 facturable, límites y cancelación de facturas (RN-06 a RN-09), gastos sin IVA ni
 margen, extras opcionales/necesarios (RN-13 a RN-15), tasas con API simulada,
-caché y respaldo, e inmutabilidad del snapshot de FX (RN-11/RN-12). Las pruebas
-usan la base `goomaps_test`, vacían sus colecciones conservando los índices y
-jamás tocan `goomaps`; la suite de reportes se amplía en las fases 5 a 7.
+caché y respaldo, inmutabilidad del snapshot de FX (RN-11/RN-12), bitácora con
+usuario/antes/después, filtros y permisos de consulta, bloqueo de edición y
+borrado (RN-16/RN-17), reversión del movimiento si falla la bitácora, y reportes
+PDF/Excel con divisa y tipo de cambio por movimiento (RN-18). Las pruebas usan
+la base `goomaps_test`, vacían sus colecciones conservando los índices y jamás
+tocan `goomaps`.
 
 ## Estructura del proyecto
 
@@ -434,15 +494,17 @@ goomaps/
 │   └── frontend/Dockerfile     # Node 24 + Vite
 ├── backend/                    # Laravel 13 (API-only)
 │   ├── app/
+│   │   ├── Domain/Audit/       # AuditLogger y AuditReportService (RN-16 a RN-18)
 │   │   ├── Domain/Costs/       # BudgetCalculator (RN-15) y HourCost (RN-03)
 │   │   ├── Domain/Finance/     # ProjectFinanceService (RN-06 a RN-15)
 │   │   ├── Domain/Money/       # Money, Currency, ExchangeRateSnapshot
+│   │   ├── Exports/            # AuditReportExport (hoja Excel)
 │   │   ├── Http/
-│   │   │   ├── Controllers/Api/V1/  # health, auth y recursos fases 3 y 4
+│   │   │   ├── Controllers/Api/V1/  # health, auth y recursos fases 3 a 5
 │   │   │   ├── Middleware/     # role y active
 │   │   │   ├── Requests/       # validación por módulo
 │   │   │   └── Resources/      # representación JSON, sensible al rol (RN-21)
-│   │   ├── Models/             # User, Client, Project, Role, RoleRate, equipo, horas, tecnologías, movimientos financieros (MongoDB)
+│   │   ├── Models/             # User, Client, Project, Role, RoleRate, equipo, horas, tecnologías, movimientos y bitácora (MongoDB)
 │   │   ├── Policies/           # ClientPolicy y ProjectPolicy (RN-20)
 │   │   └── Services/           # RoleRateService, TimeEntryService y ExchangeRateService
 │   ├── config/                 # database.php y finance.php (FX y respaldos)
@@ -450,6 +512,7 @@ goomaps/
 │   │   ├── migrations/         # colecciones e índices de MongoDB
 │   │   ├── factories/          # datos falsos para pruebas
 │   │   └── seeders/            # CatalogSeeder + DemoSeeder (presupuesto 1.7 y tecnologías)
+│   ├── resources/views/reports # plantilla PDF de auditoría
 │   ├── routes/api.php          # /api/v1
 │   └── tests/                  # Unit + Feature (base goomaps_test)
 └── frontend/                   # React + Vite + TypeScript
@@ -469,7 +532,8 @@ goomaps/
   fecha, tecnologías y horas con tarifa congelada (RN-03/RN-04).
 - [x] **Fase 4.** Anticipos, facturas, gastos, costos extra y divisas con FX
   inmutable por movimiento (RN-06 a RN-15).
-- [ ] **Fase 5.** Bitácora de auditoría y reportes PDF/Excel.
+- [x] **Fase 5.** Bitácora inmutable (RN-16/RN-17) en la misma transacción del
+  movimiento y reportes PDF/Excel con divisa y FX por movimiento (RN-18).
 - [ ] **Fase 6.** Mapa del Dinero y portal del cliente.
 - [ ] **Fase 7.** Pruebas, seeders y documentación final.
 
