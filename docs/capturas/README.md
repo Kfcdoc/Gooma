@@ -1,16 +1,13 @@
 # Capturas de GooMaps
 
-Coloca aquí las imágenes que se mostrarán en el README principal. Se
-recomienda PNG, ancho entre 1280 y 1920 px y menos de 1 MB por archivo.
+Imágenes usadas en el [README principal](../../README.md#capturas). Están en
+formato PNG y se tomaron de la aplicación en funcionamiento.
 
-| Archivo | Contenido sugerido |
+| Imagen | Contenido |
 |---|---|
-| `mapa-del-dinero.png` | Mapa del Dinero en MXN con las tres columnas y la vista de gestor. |
-| `mapa-del-dinero-usd.png` | El mismo mapa con el selector en USD y un tooltip abierto. |
-| `portal-cliente.png` | Portal autenticado del cliente con tarifas ocultas. |
-| `enlace-publico.png` | Portal público `/portal/{token}` abierto en una ventana privada. |
-| `reportes.png` | Bitácora filtrada y descarga de reportes PDF/Excel. |
-
-El README principal ya tiene la sección [Capturas](../../README.md#capturas) con
-estos nombres. Solo agrega los archivos y, si quieres verlos embebidos,
-descomenta o agrega los enlaces Markdown correspondientes.
+| [`login.png`](login.png) | Pantalla de inicio de sesión con la foto de marca. |
+| [`proyectos.png`](proyectos.png) | Portafolio de proyectos del gestor. |
+| [`detalle-proyecto.png`](detalle-proyecto.png) | Detalle del proyecto con su resumen y operación. |
+| [`mapa-del-dinero.png`](mapa-del-dinero.png) | Mapa del Dinero en MXN. |
+| [`mapa-del-dinero-usd.png`](mapa-del-dinero-usd.png) | Mapa del Dinero en USD con un tooltip abierto. |
+| [`portal-cliente.png`](portal-cliente.png) | Portal del cliente en solo lectura, sin tarifas por persona. |

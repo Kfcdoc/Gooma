@@ -2,35 +2,158 @@
 
 **Sistema de gestión de costos de proyectos de software con Mapa del Dinero.**
 
-GooMaps permite a un gestor controlar el presupuesto de cada proyecto (horas,
-tarifas por rol, costos extra, anticipos, facturas, gastos y divisas), dejar
-rastro auditable de cada movimiento financiero y mostrar al cliente en qué se
-está gastando su dinero mediante una gráfica de flujo llamada **Mapa del
-Dinero**.
+**Proyecto terminado y funcionando.**
 
-La especificación funcional completa (licitación, reglas de negocio RN-01 a
-RN-23, procesos, casos de uso CU-01 a CU-16, cronograma e investigación) vive en
-[`docs/Gooma.md`](docs/Gooma.md) y es la fuente de verdad del proyecto.
+## Qué es GooMaps
 
-> **Estado actual: Fase 7 completada.** Infraestructura Docker, autenticación con
-> Sanctum sobre MongoDB, roles (administrador, gestor, cliente), clientes,
-> proyectos, equipo, tarifas vigentes, tecnologías y horas, más el módulo
-> financiero: anticipos, facturas emitida/cancelada, gastos, extras configurables
-> y divisas MXN/USD/EUR con tipo de cambio congelado por movimiento. La fase 5
-> agregó la **bitácora de auditoría inmutable** y los **reportes PDF/Excel** con
-> divisa y tipo de cambio de cada movimiento (RN-16 a RN-18). La fase 6 sumó el
-> **Mapa del Dinero** en tres columnas con d3-sankey (RN-22/RN-23), el **portal
-> de solo lectura del cliente** (CU-16) y **enlaces públicos revocables** con
-> token hasheado (CU-15); incluye una SPA completa en React/TypeScript con login,
-> portafolio, detalle de proyecto, horas, movimientos, extras con total en vivo,
-> reportes y selector de divisa. La fase 7 cierra con la revisión de reglas
-> críticas (extras/IVA, RN-07, inmutabilidad de FX, bitácora y permisos),
-> pruebas adicionales, **sembrado automático idempotente**, documentación final y
-> verificación desde cero con `docker compose down -v && docker compose up
-> --build`. El seeder cuadra exacto con el presupuesto de la sección 1.7:
-> **342,316.00 MXN** con riesgo y **329,150.00 MXN** sin él.
+GooMaps es una aplicación web para controlar el presupuesto de proyectos de
+software. Permite registrar horas, tarifas por rol, gastos, anticipos, facturas y
+divisas, y deja un registro auditable de cada movimiento financiero.
+
+Su objetivo es responder una pregunta sencilla: **¿en qué se está gastando el
+dinero del proyecto?** Para eso incluye el **Mapa del Dinero**, una gráfica de
+flujo que muestra el camino del presupuesto desde el cliente hasta cada destino.
+
+La especificación funcional completa (reglas de negocio, casos de uso,
+cronograma e investigación) vive en [`docs/Gooma.md`](docs/Gooma.md).
+
+## Cómo entrar
+
+**Requisitos:** Docker con Docker Compose y Git. Se recomiendan 4 GB de RAM
+libres y conexión a internet la primera vez.
+
+1. Clona el repositorio:
+
+   ```bash
+   git clone https://github.com/Kfcdoc/Gooma.git goomaps
+   cd goomaps
+   ```
+
+2. Construye y levanta el sistema:
+
+   ```bash
+   docker compose up --build
+   ```
+
+3. Abre [http://localhost:5173](http://localhost:5173) en el navegador.
+
+La primera vez tarda unos minutos porque descarga imágenes, instala dependencias
+y prepara la base de datos. No hay pasos manuales: el backend crea su
+configuración, aplica las migraciones y siembra los datos demo si la base está
+vacía. Los siguientes arranques son mucho más rápidos.
+
+## Usuarios de prueba
+
+| Rol | Correo | Contraseña | Qué puede hacer |
+|---|---|---|---|
+| Administrador | `admin@goomaps.local` | `password` | Ve todo el sistema. Gestiona usuarios, roles, tarifas, clientes, tecnologías y cualquier proyecto. |
+| Gestor | `gestor@goomaps.local` | `password` | Administra sus proyectos: equipo, horas, anticipos, facturas, gastos, extras, reportes y enlaces de consulta. |
+| Cliente | `cliente@goomaps.local` | `password` | Consulta en solo lectura sus proyectos y su portal. Por defecto no ve tarifas por persona. |
+
+El gestor demo es responsable del proyecto **GOOMAPS-2026** y el cliente demo
+está vinculado a **Constructora del Valle**.
+
+## Recorrido por pantallas
+
+### Login
+
+Pantalla dividida: una foto de marca a la izquierda y el formulario a la derecha.
+Se entra con correo y contraseña, con opción de mostrar u ocultar la contraseña.
+
+![Login de GooMaps](docs/capturas/login.png)
+
+### Proyectos
+
+El portafolio muestra los proyectos visibles según el rol, con su estado,
+cliente, gestor, presupuesto y avance. Desde aquí se abre el detalle o se crea un
+proyecto nuevo.
+
+![Portafolio de proyectos](docs/capturas/proyectos.png)
+
+### Detalle del proyecto
+
+Reúne la información del proyecto y su operación diaria: equipo, horas,
+anticipos, facturas, gastos y extras configurables. El total se recalcula en vivo
+cuando cambian los extras.
+
+![Detalle del proyecto](docs/capturas/detalle-proyecto.png)
+
+### Mapa del Dinero
+
+Es la vista central del sistema. Muestra en tres columnas cómo pasa el dinero del
+cliente al proyecto y de ahí a personas, herramientas, impuestos y extras. El
+selector de divisa permite ver todo en **MXN**, **USD** o **EUR**.
+
+![Mapa del Dinero en MXN](docs/capturas/mapa-del-dinero.png)
+
+Al pasar el cursor sobre un flujo o un nodo se resalta esa parte y se muestra un
+tooltip con el monto, el porcentaje y las horas. La tarifa por hora solo aparece
+para quien tiene permiso de verla.
+
+![Mapa del Dinero en USD con tooltip](docs/capturas/mapa-del-dinero-usd.png)
+
+### Reportes y bitácora
+
+La bitácora lista los movimientos financieros con usuario, fecha y valores antes
+y después. Desde ahí se descargan reportes en PDF o Excel, filtrados por rango de
+fechas y tipo de acción.
+
+### Enlace de consulta y portal del cliente
+
+El gestor puede generar un enlace público para que el cliente consulte el
+proyecto sin crear una cuenta. El enlace se puede etiquetar, ponerle vencimiento
+y revocar cuando ya no se necesite.
+
+El portal del cliente muestra el resumen y el Mapa del Dinero en solo lectura. Por
+defecto las tarifas individuales no se muestran: las personas se agrupan en un
+solo nodo de equipo.
+
+![Portal del cliente](docs/capturas/portal-cliente.png)
+
+## Capturas
+
+Todas las imágenes están en [`docs/capturas/`](docs/capturas/).
+
+**Login**
+
+![Login de GooMaps](docs/capturas/login.png)
+
+**Portafolio de proyectos**
+
+![Portafolio de proyectos](docs/capturas/proyectos.png)
+
+**Detalle del proyecto**
+
+![Detalle del proyecto](docs/capturas/detalle-proyecto.png)
+
+**Mapa del Dinero en MXN**
+
+![Mapa del Dinero en MXN](docs/capturas/mapa-del-dinero.png)
+
+**Mapa del Dinero en USD con tooltip**
+
+![Mapa del Dinero en USD con tooltip](docs/capturas/mapa-del-dinero-usd.png)
+
+**Portal del cliente**
+
+![Portal del cliente](docs/capturas/portal-cliente.png)
+
+## Reglas importantes
+
+- **El dinero se guarda en centavos.** Así los totales cuadran sin errores de
+  decimales.
+- **El tipo de cambio no se modifica.** Cada movimiento guarda la tasa del día en
+  que se registró y conserva ese valor para siempre.
+- **Las facturas no se editan.** Una factura emitida solo se puede cancelar con un
+  motivo; si hace falta corregirla, se crea otra.
+- **La bitácora no se puede editar.** Es un registro de solo lectura: no tiene
+  operaciones para modificar ni borrar entradas.
+- **El cliente no ve tarifas por persona.** Recibe importes agregados y un nodo de
+  equipo, salvo que el gestor active explícitamente la vista de tarifas.
 
 ---
+
+# Documentación técnica
 
 ## Stack
 
@@ -92,7 +215,7 @@ y npm para ejecutar herramientas fuera de Docker.
 
 ```bash
 # 1. Clona el repositorio
-git clone <url-del-repositorio> goomaps
+git clone https://github.com/Kfcdoc/Gooma.git goomaps
 cd goomaps
 
 # 2. (Opcional) personaliza puertos y variables
@@ -486,8 +609,7 @@ Decisiones registradas e implementadas en la fase 4:
 - Los gastos no generan IVA acreditable y no afectan el margen.
 - RN-21 ya se aplica en la API: el cliente recibe solo montos agregados del
   proyecto; `budget_lines`, extras y horas individuales se ocultan salvo que el
-  gestor active `show_rates_to_client`. El portal de la fase 6 consumirá este
-  mismo contrato.
+  gestor active `show_rates_to_client`. El portal consume este mismo contrato.
 
 Decisiones e implementación de la fase 5:
 
@@ -569,20 +691,14 @@ primer arranque y las cuentas demo solo existen en local. Para producción,
 cambia `APP_DEBUG=false`, define una `APP_KEY` propia, sirve todo bajo HTTPS y
 desactiva `GOOMAPS_SEED_DEMO`.
 
-## Usuarios de prueba
+## Cuentas demo y sembrado
 
-El primer arranque los crea automáticamente si la base está vacía. Para
-volver a aplicarlos de forma forzada:
+El primer arranque crea las cuentas automáticamente si la base está vacía. Para
+volver a aplicarlas de forma forzada:
 
 ```bash
 docker compose exec backend php artisan goomaps:seed-demo --force
 ```
-
-| Rol | Correo | Contraseña |
-|---|---|---|
-| Administrador | `admin@goomaps.local` | `password` |
-| Gestor | `gestor@goomaps.local` | `password` |
-| Cliente | `cliente@goomaps.local` | `password` |
 
 El cliente demo queda vinculado a **Constructora del Valle** y el gestor demo
 es el responsable (`manager_id`) del proyecto `GOOMAPS-2026`. El catálogo incluye
@@ -642,7 +758,7 @@ goomaps/
 ├── docker-compose.yml          # mongo + init + backend + frontend
 ├── .env.example                # variables opcionales de Compose
 ├── docs/Gooma.md               # especificación y reglas de negocio
-├── docs/capturas/              # imágenes del README (las agrega el equipo)
+├── docs/capturas/              # imágenes del README
 ├── docker/
 │   ├── mongo/init-replica.sh   # inicializa rs0 (idempotente)
 │   ├── php/Dockerfile          # PHP 8.4 + ext. mongodb + Composer
@@ -684,44 +800,6 @@ goomaps/
         ├── lib/format.ts       # importes, fechas y horas
         ├── App.tsx             # rutas de la SPA
         └── App.css             # tema dorado
-```
-
-## Roadmap
-
-- [x] **Fase 1.** Docker base (Mongo replica set, backend, frontend) y repositorio.
-- [x] **Fase 2.** Modelo MongoDB (proyectos con `manager_id`, catálogo
-  `roles`/`role_rates`), autenticación Sanctum, roles RN-19/20 y seeder exacto
-  de la sección 1.7.
-- [x] **Fase 3.** Endpoints de clientes, proyectos, equipo, tarifas vigentes por
-  fecha, tecnologías y horas con tarifa congelada (RN-03/RN-04).
-- [x] **Fase 4.** Anticipos, facturas, gastos, costos extra y divisas con FX
-  inmutable por movimiento (RN-06 a RN-15).
-- [x] **Fase 5.** Bitácora inmutable (RN-16/RN-17) en la misma transacción del
-  movimiento y reportes PDF/Excel con divisa y FX por movimiento (RN-18).
-- [x] **Fase 6.** Mapa del Dinero en d3-sankey (RN-22/RN-23), portal de solo
-  lectura (CU-16), enlaces públicos revocables (CU-15) y SPA completa en React.
-- [x] **Fase 7.** Revisión de reglas críticas y pruebas adicionales, sembrado
-  automático idempotente, documentación final, arranque limpio verificado y
-  revisión de secretos.
-
-## Capturas
-
-Las imágenes se guardan en [`docs/capturas/`](docs/capturas/) con estos nombres.
-El equipo las agrega manualmente; la carpeta incluye una guía con el detalle.
-
-| Captura | Archivo sugerido |
-|---|---|
-| Mapa del Dinero en MXN (vista gestor) | `docs/capturas/mapa-del-dinero.png` |
-| Mapa del Dinero en USD con tooltip y selector | `docs/capturas/mapa-del-dinero-usd.png` |
-| Portal del cliente sin tarifas por persona | `docs/capturas/portal-cliente.png` |
-| Enlace público revocable abierto sin sesión | `docs/capturas/enlace-publico.png` |
-| Bitácora y reportes PDF/Excel | `docs/capturas/reportes.png` |
-
-Cuando las imágenes existan, se pueden insertar así:
-
-```markdown
-![Mapa del Dinero](docs/capturas/mapa-del-dinero.png)
-![Portal del cliente](docs/capturas/portal-cliente.png)
 ```
 
 ## Seguridad y secretos
@@ -772,6 +850,24 @@ quedó corrupto, `docker compose down -v` y vuelve a levantar.
 
 **Permisos en `storage/`** — el entrypoint ajusta permisos en cada arranque; si
 persiste, ejecuta `sudo chown -R $USER:$USER backend/storage backend/bootstrap/cache`.
+
+## Roadmap
+
+- [x] **Fase 1.** Docker base (Mongo replica set, backend, frontend) y repositorio.
+- [x] **Fase 2.** Modelo MongoDB (proyectos con `manager_id`, catálogo
+  `roles`/`role_rates`), autenticación Sanctum, roles RN-19/20 y seeder exacto
+  de la sección 1.7.
+- [x] **Fase 3.** Endpoints de clientes, proyectos, equipo, tarifas vigentes por
+  fecha, tecnologías y horas con tarifa congelada (RN-03/RN-04).
+- [x] **Fase 4.** Anticipos, facturas, gastos, costos extra y divisas con FX
+  inmutable por movimiento (RN-06 a RN-15).
+- [x] **Fase 5.** Bitácora inmutable (RN-16/RN-17) en la misma transacción del
+  movimiento y reportes PDF/Excel con divisa y FX por movimiento (RN-18).
+- [x] **Fase 6.** Mapa del Dinero en d3-sankey (RN-22/RN-23), portal de solo
+  lectura (CU-16), enlaces públicos revocables (CU-15) y SPA completa en React.
+- [x] **Fase 7.** Revisión de reglas críticas y pruebas adicionales, sembrado
+  automático idempotente, documentación final, arranque limpio verificado y
+  revisión de secretos.
 
 ## Equipo
 
