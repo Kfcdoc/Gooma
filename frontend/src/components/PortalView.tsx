@@ -27,7 +27,7 @@ function MovementTable({
         <span className="pill">{rows.length}</span>
       </div>
       {rows.length === 0 ? (
-        <p className="muted">{empty}</p>
+        <p className="empty-note">{empty}</p>
       ) : (
         <div className="table-wrap">
           <table className="table">
@@ -83,7 +83,9 @@ export function PortalView({ data, currency, onCurrencyChange, publicView = fals
             {project.code} · {project.client?.name ?? 'Cliente'} · Gestor: {project.manager?.name ?? '—'}
           </p>
           <div className="hero-meta">
-            <span className="chip">{statusLabel(project.status)}</span>
+            <span className={`status ${project.status === 'closed' ? 'is-bad' : 'is-good'}`}>
+              {statusLabel(project.status)}
+            </span>
             <span>{formatDate(project.start_date)} — {formatDate(project.end_date)}</span>
             <span className="chip chip-gold">Solo lectura</span>
             {data.shared?.label && <span className="chip">{data.shared.label}</span>}
@@ -92,7 +94,7 @@ export function PortalView({ data, currency, onCurrencyChange, publicView = fals
       </header>
 
       <section className="stats">
-        <article className="stat">
+        <article className="stat is-total">
           <span className="stat-label">Total planeado</span>
           <strong>
             <span className="stat-currency">{financial.display_currency}</span>
@@ -138,21 +140,12 @@ export function PortalView({ data, currency, onCurrencyChange, publicView = fals
             <p className="card-eyebrow">RN-22 / RN-23</p>
             <h2>Mapa del Dinero</h2>
           </div>
-          <div className="map-controls">
-            <span className="pill">
-              {formatMoney(data.money_map.totals.total, data.money_map.totals.currency)}
-            </span>
-            <label className="currency-picker">
-              <span>Divisa</span>
-              <select value={currency} onChange={(event) => onCurrencyChange(event.target.value)}>
-                {['MXN', 'USD', 'EUR'].map((code) => (
-                  <option key={code} value={code}>{code}</option>
-                ))}
-              </select>
-            </label>
-          </div>
         </div>
-        <MoneyMap data={data.money_map} />
+        <MoneyMap
+          data={data.money_map}
+          currency={currency}
+          onCurrencyChange={onCurrencyChange}
+        />
       </section>
 
       {data.can_see_rates && data.team.length > 0 && (

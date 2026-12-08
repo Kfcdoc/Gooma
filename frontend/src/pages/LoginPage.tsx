@@ -1,19 +1,15 @@
 import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { firstError } from '../lib/api'
-
-const DEMO = [
-  { label: 'Gestor', email: 'gestor@goomaps.local' },
-  { label: 'Cliente', email: 'cliente@goomaps.local' },
-  { label: 'Admin', email: 'admin@goomaps.local' },
-]
 
 export function LoginPage() {
   const { user, ready, login } = useAuth()
   const navigate = useNavigate()
-  const [email, setEmail] = useState('gestor@goomaps.local')
-  const [password, setPassword] = useState('password')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [resetHint, setResetHint] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -25,10 +21,11 @@ export function LoginPage() {
     event.preventDefault()
     setBusy(true)
     setError(null)
+    setResetHint(false)
 
     try {
-      const account = await login(email, password)
-      navigate(account.role === 'cliente' ? '/projects' : '/projects', { replace: true })
+      await login(email, password)
+      navigate('/projects', { replace: true })
     } catch (caught) {
       setError(firstError(caught))
     } finally {
@@ -38,32 +35,43 @@ export function LoginPage() {
 
   return (
     <div className="login-page">
-      <section className="login-form-side">
+      <aside className="login-visual">
+        <Link className="brand login-logo" to="/login">
+          <span className="brand-mark" aria-hidden="true">G</span>
+          <span>
+            <span className="brand-name">GooMaps</span>
+            <span className="brand-tag">Mapa del Dinero</span>
+          </span>
+        </Link>
+
+        <div className="login-visual-copy">
+          <span className="login-visual-rule" aria-hidden="true" />
+          <p className="login-visual-phrase">
+            Cada peso,
+            <br />
+            <em>con destino.</em>
+          </p>
+        </div>
+      </aside>
+
+      <main className="login-form-side">
         <div className="login-form-wrap">
-          <div className="brand">
-            <span className="brand-mark" aria-hidden="true">G</span>
-            <span>
-              <span className="brand-name">GooMaps</span>
-              <span className="brand-tag">Mapa del Dinero</span>
-            </span>
-          </div>
-
-          <div className="login-heading">
-            <p className="eyebrow">Acceso seguro</p>
-            <h1>Bienvenido</h1>
+          <header className="login-heading">
+            <p className="eyebrow">GooMaps</p>
+            <h1>Iniciar sesión</h1>
             <p className="lede">
-              Ingresa a tu panel para revisar presupuestos, horas, movimientos
-              y el Mapa del Dinero de cada proyecto.
+              Accede con tu cuenta corporativa para consultar proyectos,
+              presupuestos y el Mapa del Dinero.
             </p>
-          </div>
+          </header>
 
-          <form onSubmit={submit} className="login-form">
+          <form onSubmit={submit} className="login-form" noValidate>
             <label className="field">
               <span>Correo</span>
               <input
                 type="email"
                 autoComplete="email"
-                placeholder="nombre@empresa.com"
+                placeholder="tu@empresa.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 required
@@ -72,84 +80,71 @@ export function LoginPage() {
 
             <label className="field">
               <span>Contraseña</span>
-              <input
-                type="password"
-                autoComplete="current-password"
-                placeholder="Tu contraseña"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-              />
+              <span className="password-field">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Tu contraseña"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
+                <button
+                  className="password-toggle"
+                  type="button"
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  {showPassword ? (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 3l18 18" />
+                      <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                      <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5 0 9 4.5 9 7a11.8 11.8 0 0 1-3 4.3" />
+                      <path d="M6.2 6.6A12.1 12.1 0 0 0 3 12c0 2.5 4 7 9 7a10.6 10.6 0 0 0 4.2-.9" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 12c0-2.5 4-7 9-7s9 4.5 9 7-4 7-9 7-9-4.5-9-7Z" />
+                      <circle cx="12" cy="12" r="2.4" />
+                    </svg>
+                  )}
+                  <span>{showPassword ? 'Ocultar' : 'Mostrar'}</span>
+                </button>
+              </span>
             </label>
 
-            {error && <p className="alert alert-error">{error}</p>}
+            {error && (
+              <div className="login-error" role="alert">
+                <strong>No pudimos iniciar sesión</strong>
+                <span>{error}</span>
+              </div>
+            )}
 
-            <button className="btn btn-dark btn-block" type="submit" disabled={busy}>
-              {busy ? 'Entrando…' : 'Entrar a GooMaps'}
+            <button className="btn btn-gold btn-block login-submit" type="submit" disabled={busy}>
+              {busy ? 'Entrando…' : 'Entrar'}
             </button>
 
-            <a className="login-secondary" href="#cuentas-demo">
-              Usar una cuenta de demostración
-            </a>
+            <button
+              className="login-forgot"
+              type="button"
+              onClick={() => setResetHint((visible) => !visible)}
+            >
+              ¿Olvidaste tu contraseña?
+            </button>
+
+            {resetHint && (
+              <p className="login-hint" role="status">
+                Pide al administrador de tu cuenta que restablezca la contraseña.
+              </p>
+            )}
           </form>
 
-          <div className="login-divider">Cuentas demo</div>
-
-          <div className="demo-section" id="cuentas-demo">
-            <div className="demo-row">
-              {DEMO.map((account) => (
-                <button
-                  key={account.email}
-                  type="button"
-                  className="demo-chip"
-                  onClick={() => {
-                    setEmail(account.email)
-                    setPassword('password')
-                  }}
-                >
-                  <strong>{account.label}</strong>
-                  <span>{account.email}</span>
-                </button>
-              ))}
-            </div>
-            <p className="demo-note">Contraseña demo: <code>password</code></p>
-          </div>
-        </div>
-      </section>
-
-      <aside className="login-brand-panel">
-        <div className="login-brand-content">
-          <span className="login-brand-badge" aria-hidden="true">G</span>
-          <p className="login-brand-eyebrow">GooMaps · Mapa del Dinero</p>
-          <p className="login-brand-quote">
-            Cada peso de tu proyecto,
-            <br />
-            <em>con nombre y destino.</em>
+          <p className="login-legal">
+            Acceso restringido · Uso interno de GooMaps
           </p>
-          <p className="login-brand-text">
-            Presupuestos, tarifas, anticipos, facturas y divisas en un solo
-            lugar. El cliente consulta su avance sin ver las tarifas internas.
-          </p>
-          <ul className="login-brand-points">
-            <li>
-              <span className="login-point-index">01</span>
-              Sankey interactivo con tres columnas y divisa elegible.
-            </li>
-            <li>
-              <span className="login-point-index">02</span>
-              Bitácora inmutable y reportes PDF/Excel listos para auditar.
-            </li>
-            <li>
-              <span className="login-point-index">03</span>
-              Enlaces públicos revocables para el portal del cliente.
-            </li>
-          </ul>
         </div>
-        <footer className="login-brand-footer">
-          <span>Laravel · MongoDB · React</span>
-          <span>Entorno de demostración</span>
-        </footer>
-      </aside>
+      </main>
     </div>
   )
 }

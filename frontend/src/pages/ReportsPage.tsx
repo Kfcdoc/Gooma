@@ -204,7 +204,17 @@ export function ReportsPage() {
                   <tr key={entry.id}>
                     <td className="nowrap">{formatDateTime(entry.created_at)}</td>
                     <td>
-                      <span className="chip chip-small">{entry.action_label}</span>
+                      <span
+                        className={`chip chip-small ${
+                          entry.action === 'invoice.cancelled'
+                            ? 'is-bad'
+                            : entry.action === 'invoice.issued'
+                              ? 'is-good'
+                              : ''
+                        }`}
+                      >
+                        {entry.action_label}
+                      </span>
                     </td>
                     <td>
                       <strong>{entry.summary}</strong>

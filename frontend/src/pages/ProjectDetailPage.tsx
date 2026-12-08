@@ -517,26 +517,8 @@ export function ProjectDetailPage() {
             <p className="card-eyebrow">RN-22 / RN-23</p>
             <h2>Mapa del Dinero</h2>
           </div>
-          <div className="map-controls">
-            <div className="map-totals">
-              <span>{formatMoney(map.totals.total, map.totals.currency)}</span>
-              <small>
-                Personas {formatMoney(map.totals.people, map.totals.currency)} ·
-                Herramientas {formatMoney(map.totals.tools, map.totals.currency)} ·
-                Impuestos {formatMoney(map.totals.taxes, map.totals.currency)}
-              </small>
-            </div>
-            <label className="currency-picker">
-              <span>Divisa</span>
-              <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
-                {['MXN', 'USD', 'EUR'].map((code) => (
-                  <option key={code} value={code}>{code}</option>
-                ))}
-              </select>
-            </label>
-          </div>
         </div>
-        <MoneyMap data={map} />
+        <MoneyMap data={map} currency={currency} onCurrencyChange={setCurrency} />
       </section>
 
       <div className="detail-grid">
@@ -640,7 +622,7 @@ export function ProjectDetailPage() {
           </form>
 
           <div className="list">
-            {team.length === 0 && <p className="muted">Aún no hay personas asignadas.</p>}
+            {team.length === 0 && <p className="empty-note">Aún no hay personas asignadas.</p>}
             {team.map((member) => (
               <div className="list-row" key={member.id}>
                 <div>
@@ -695,7 +677,7 @@ export function ProjectDetailPage() {
           </form>
 
           <div className="list">
-            {hours.length === 0 && <p className="muted">Sin horas registradas.</p>}
+            {hours.length === 0 && <p className="empty-note">Sin horas registradas.</p>}
             {hours.map((entry) => (
               <div className="list-row" key={entry.id}>
                 <div>
@@ -751,7 +733,7 @@ export function ProjectDetailPage() {
           </form>
 
           <div className="list">
-            {advances.length === 0 && <p className="muted">Sin anticipos registrados.</p>}
+            {advances.length === 0 && <p className="empty-note">Sin anticipos registrados.</p>}
             {advances.map((advance) => (
               <div className="list-row" key={advance.id}>
                 <div>
@@ -802,15 +784,18 @@ export function ProjectDetailPage() {
           </form>
 
           <div className="list">
-            {invoices.length === 0 && <p className="muted">Sin facturas registradas.</p>}
+            {invoices.length === 0 && <p className="empty-note">Sin facturas registradas.</p>}
             {invoices.map((invoice) => (
               <div className="list-row" key={invoice.id}>
                 <div>
                   <strong>{invoice.folio} · {invoice.concept}</strong>
-                  <span>
-                    {formatDate(invoice.movement_date)} · {statusLabel(invoice.status)}
-                    {invoice.cancellation_reason ? ` · ${invoice.cancellation_reason}` : ''}
-                  </span>
+                  <div className="list-meta">
+                    <span>{formatDate(invoice.movement_date)}</span>
+                    <span className={`status ${invoice.status === 'emitida' ? 'is-good' : 'is-bad'}`}>
+                      {statusLabel(invoice.status)}
+                    </span>
+                    {invoice.cancellation_reason && <span>{invoice.cancellation_reason}</span>}
+                  </div>
                 </div>
                 <div className="row-end">
                   <span>{formatMoney(invoice.amount, invoice.currency)}</span>
@@ -873,7 +858,7 @@ export function ProjectDetailPage() {
           </form>
 
           <div className="list">
-            {expenses.length === 0 && <p className="muted">Sin gastos registrados.</p>}
+            {expenses.length === 0 && <p className="empty-note">Sin gastos registrados.</p>}
             {expenses.map((expense) => (
               <div className="list-row" key={expense.id}>
                 <div>
@@ -940,7 +925,7 @@ export function ProjectDetailPage() {
           )}
 
           <div className="list">
-            {shareLinks.length === 0 && <p className="muted">Aún no has creado enlaces.</p>}
+            {shareLinks.length === 0 && <p className="empty-note">Aún no has creado enlaces.</p>}
             {shareLinks.map((link) => (
               <div className="list-row" key={link.id}>
                 <div>
